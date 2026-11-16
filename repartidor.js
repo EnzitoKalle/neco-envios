@@ -315,18 +315,29 @@
     L.forEach(o => {
       const d = document.createElement('div'); d.className = 'clean-card rounded-3xl space-y-2 ' + (o.estado === 'solicitado' ? 'p-5 border-4 border-amber-400' : 'p-4');
       d.innerHTML = `<div class="flex justify-between items-start"><b class="text-xs text-brand-700">${esc(ESTADOS[o.estado])}</b><b class="${o.estado === 'solicitado' ? 'text-3xl' : 'text-lg'} text-brand-600">${money(o.precio)}</b></div>
+        ${o.estado !== 'solicitado' ? '<div data-main></div>' : ''}
         <p class="text-base font-black text-slate-800">📍 Retiro: ${esc(fixDir(o.retiro_dir))}</p>${lineaEntre(o.retiro_dir)}${lineaDetalle(o.retiro_detalle)}<p class="text-base font-black text-slate-800">🏁 Entrega: ${esc(fixDir(o.entrega_dir))}</p>${lineaEntre(o.entrega_dir)}${lineaDetalle(o.entrega_detalle)}${resumenPago(o, false)}${navFila(o)}
         ${o.comercio ? `<p class="text-[11px] text-slate-400">Comercio: ${esc(o.comercio)}</p>` : ''}<p class="text-[11px] text-slate-400">Cliente: ${esc(o.cliente_nombre)}</p>
         <div class="flex flex-wrap gap-2 pt-1" data-acc></div>`;
       const acc = d.querySelector('[data-acc]');
-      const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'flex-1 min-w-[40%] font-black rounded-xl active:scale-95 ' + (o.estado === 'solicitado' ? 'text-base py-4 ' : 'text-xs py-2.5 ') + cls; b.textContent = t; b.onclick = async () => { b.disabled = true; await fn(); b.disabled = false; }; acc.appendChild(b); };
+      const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'flex-1 min-w-[40%] font-black rounded-xl active:scale-95 ' + (o.estado === 'solicitado' ? 'text-base py-4 ' : 'text-sm py-3 ') + cls; b.textContent = t; b.onclick = async () => { b.disabled = true; await fn(); b.disabled = false; }; acc.appendChild(b); };
       if (o.estado === 'solicitado') {
         mk('Aceptar', 'bg-brand-600 text-white', async () => { const { error } = await _sb.rpc('ne_responder', { p_pedido: o.id, p_acepta: true }); if (error) mostrarToast(error.message); refrescarPedidos(); });
         mk('Rechazar', 'bg-slate-100 text-slate-700', async () => { const { error } = await _sb.rpc('ne_responder', { p_pedido: o.id, p_acepta: false }); if (error) mostrarToast(error.message); refrescarPedidos(); });
       } else {
-        mk(SIG[o.estado], 'bg-gradient-to-r from-brand-700 to-brand-500 text-white', async () => { const { error } = await _sb.rpc('ne_avanzar', { p_pedido: o.id }); if (error) mostrarToast(error.message); else mostrarToast('Listo'); refrescarPedidos(); });
+        // Botón grande y de color para avanzar el pedido (arriba de la tarjeta, lo primero que se ve)
+        const BIG = { aceptado: ['🛵 ESTOY EN CAMINO AL RETIRO', 'from-brand-700 to-brand-500'], en_camino_retiro: ['📦 YA RETIRÉ EL PEDIDO', 'from-amber-500 to-orange-500'], retirado: ['✅ ENTREGADO', 'from-emerald-600 to-green-500'] };
+        const [txtBig, colBig] = BIG[o.estado] || [SIG[o.estado], 'from-brand-700 to-brand-500'];
+        const big = document.createElement('button'); big.type = 'button';
+        big.className = 'w-full text-white font-black text-xl rounded-2xl py-5 shadow-lg ring-4 ring-white/70 active:scale-[.97] bg-gradient-to-r ' + colBig; big.textContent = txtBig;
+        big.onclick = async () => {
+          if (o.estado === 'retirado' && !confirm('¿Confirmás que entregaste el pedido?')) return;   // la entrega no se puede deshacer
+          big.disabled = true;
+          const { error } = await _sb.rpc('ne_avanzar', { p_pedido: o.id }); if (error) mostrarToast(error.message); else mostrarToast('Listo');
+          big.disabled = false; refrescarPedidos();
+        };
+        d.querySelector('[data-main]').appendChild(big);
         mk('💬 Chat', 'bg-slate-100 text-slate-700', async () => abrirChat(o.id));
-        mk('🧭 Cómo llegar', 'bg-brand-50 text-brand-700 border border-brand-200', async () => abrirMapaPedido(o));
       }
       box.appendChild(d);
     });
