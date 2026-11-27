@@ -484,7 +484,9 @@ async function irCliente(){
 function aplicarParams(){
   const sp = new URLSearchParams(location.search);
   const ret = (sp.get('retiro') || '').slice(0, 150), ent = (sp.get('entrega') || '').slice(0, 150);
-  comercioParam = (sp.get('comercio') || '').slice(0, 80);
+  // Número de pedido de NecoVende: viaja junto al nombre del comercio, así el repartidor lo ve en su pedido y en el chat
+  const nroPed = (sp.get('pedido') || '').replace(/\D/g, '').slice(0, 8), sufPed = nroPed ? ' · Pedido #' + nroPed : '';
+  comercioParam = ((sp.get('comercio') || '').slice(0, 80 - sufPed.length) + sufPed).slice(0, 80);
   if (comercioParam) { $('aviso-comercio').textContent = 'Pedido desde: ' + comercioParam; $('aviso-comercio').classList.remove('hidden'); }
   if (ret) { $('in-r').value = ret; ubicar('r', true); }
   if (ent) { $('in-e').value = ent; ubicar('e', true); }
@@ -809,7 +811,7 @@ $('ch-input').addEventListener('keydown', e => { if (e.key === 'Enter') enviarMs
 /* ============ MIS PEDIDOS ============ */
 async function repetirPedido(p){
   cerrarModal('modal-pedidos'); await irCliente();
-  comercioParam = p.comercio || '';
+  comercioParam = (p.comercio || '').replace(/\s*·\s*Pedido #\d+$/, '');   // al repetir un envío, el número del pedido anterior no corresponde
   [['r', p.retiro_dir, p.retiro_lat, p.retiro_lng], ['e', p.entrega_dir, p.entrega_lat, p.entrega_lng]].forEach(([k, dir, la, lo]) => {
     fijarDir(k, String(dir || ''), Number(la), Number(lo));
   });

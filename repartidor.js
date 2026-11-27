@@ -1,4 +1,10 @@
 /* NECO ENVÍOS - Parte 2B: lado del repartidor. Se carga desde index.html */
+
+// "Comercio · Pedido #7": el número de pedido de NecoVende se resalta para que el repartidor lo vea enseguida
+function comercioTxt(c) {
+  const m = String(c || '').match(/^(.*?)\s*·\s*Pedido #(\d+)$/), nombre = m ? m[1] : String(c || '');
+  return 'Comercio: ' + esc(nombre) + (m ? ' · <b style="color:#0f172a;font-size:1.15em">🧾 Pedido #' + m[2] + '</b>' : '');
+}
 (function () {
   const R = { perfil:null, zSel:new Set(), precios:{}, sug:{}, tope:2, poll:null, hb:null, tab:'pedidos',
               rostro:null, dni:null, stream:null, deferred:null, mapa:null, activos:0 };
@@ -317,7 +323,7 @@
       d.innerHTML = `<div class="flex justify-between items-start"><b class="text-xs text-brand-700">${esc(ESTADOS[o.estado])}</b><b class="${o.estado === 'solicitado' ? 'text-3xl' : 'text-lg'} text-brand-600">${money(o.precio)}</b></div>
         ${o.estado !== 'solicitado' ? '<div data-main></div>' : ''}
         <p class="text-base font-black text-slate-800">📍 Retiro: ${esc(fixDir(o.retiro_dir))}</p>${lineaEntre(o.retiro_dir)}${lineaDetalle(o.retiro_detalle)}<p class="text-base font-black text-slate-800">🏁 Entrega: ${esc(fixDir(o.entrega_dir))}</p>${lineaEntre(o.entrega_dir)}${lineaDetalle(o.entrega_detalle)}${resumenPago(o, false)}${navFila(o)}
-        ${o.comercio ? `<p class="text-[11px] text-slate-400">Comercio: ${esc(o.comercio)}</p>` : ''}<p class="text-[11px] text-slate-400">Cliente: ${esc(o.cliente_nombre)}</p>
+        ${o.comercio ? `<p class="text-[11px] text-slate-400">${comercioTxt(o.comercio)}</p>` : ''}<p class="text-[11px] text-slate-400">Cliente: ${esc(o.cliente_nombre)}</p>
         <div class="flex flex-wrap gap-2 pt-1" data-acc></div>`;
       const acc = d.querySelector('[data-acc]');
       const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'flex-1 min-w-[40%] font-black rounded-xl active:scale-95 ' + (o.estado === 'solicitado' ? 'text-base py-4 ' : 'text-sm py-3 ') + cls; b.textContent = t; b.onclick = async () => { b.disabled = true; await fn(); b.disabled = false; }; acc.appendChild(b); };
@@ -416,7 +422,7 @@
       <p id="sol-cuenta" class="text-center text-lg font-black text-slate-700"></p>
       <p class="text-center text-5xl font-black text-brand-600">${money(o.precio)}</p>
       <div class="space-y-1.5"><p class="text-xl font-black text-slate-900">📍 Retiro: ${esc(fixDir(o.retiro_dir))}</p>${lineaEntre(o.retiro_dir)}${lineaDetalle(o.retiro_detalle)}<p class="text-xl font-black text-slate-900">🏁 Entrega: ${esc(fixDir(o.entrega_dir))}</p>${lineaEntre(o.entrega_dir)}${lineaDetalle(o.entrega_detalle)}
-      ${o.comercio ? `<p class="text-sm text-slate-500">Comercio: ${esc(o.comercio)}</p>` : ''}</div>
+      ${o.comercio ? `<p class="text-sm text-slate-500">${comercioTxt(o.comercio)}</p>` : ''}</div>
       <div class="bg-amber-50 rounded-2xl p-3 space-y-1">${resumenPago(o, false)}</div>
       <button id="sol-mapa" type="button" class="w-full bg-white border-2 border-brand-200 text-brand-700 font-black text-sm rounded-2xl py-3 active:scale-95">🧭 Ver cómo llegar (Google Maps)</button>
       <button id="sol-ok" type="button" class="w-full bg-gradient-to-r from-brand-700 to-brand-500 text-white font-black text-xl rounded-2xl py-5 shadow-lg active:scale-[.98]">ACEPTAR</button>
