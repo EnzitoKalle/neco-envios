@@ -1,10 +1,4 @@
 /* NECO ENVÍOS - Parte 2B: lado del repartidor. Se carga desde index.html */
-
-// "Comercio · Pedido #7": el número de pedido de NecoVende se resalta para que el repartidor lo vea enseguida
-function comercioTxt(c) {
-  const m = String(c || '').match(/^(.*?)\s*·\s*Pedido #(\d+)$/), nombre = m ? m[1] : String(c || '');
-  return 'Comercio: ' + esc(nombre) + (m ? ' · <b style="color:#0f172a;font-size:1.15em">🧾 Pedido #' + m[2] + '</b>' : '');
-}
 (function () {
   const R = { perfil:null, zSel:new Set(), precios:{}, sug:{}, tope:2, poll:null, hb:null, tab:'pedidos',
               rostro:null, dni:null, stream:null, deferred:null, mapa:null, activos:0 };
@@ -196,11 +190,11 @@ function comercioTxt(c) {
     const uid = sesion.user.id;
     if (!zonas.length) await cargarZonas();
     const [st, sg, rz, rp] = await Promise.all([
-      _sb.from('ne_settings').select('tope_simultaneos,timeout_solicitud_min').eq('id', 1).single(),
+      _sb.from('ne_settings').select('tope_simultaneos,timeout_solicitud_min,max_conectado_horas').eq('id', 1).single(),
       _sb.from('ne_precios_sugeridos').select('*'),
       _sb.from('ne_rep_zonas').select('zona_id').eq('user_id', uid),
       _sb.from('ne_rep_precios').select('*').eq('user_id', uid)]);
-    R.tope = st.data ? st.data.tope_simultaneos : 2; R.timeout = st.data ? st.data.timeout_solicitud_min : 5;
+    R.tope = st.data ? st.data.tope_simultaneos : 2; R.timeout = st.data ? st.data.timeout_solicitud_min : 5; R.maxH = st.data ? st.data.max_conectado_horas : 12;
     R.sug = {}; (sg.data || []).forEach(x => R.sug[x.zona_retiro + '-' + x.zona_entrega] = x.precio);
     R.zSel = new Set((rz.data || []).map(x => x.zona_id));
     R.precios = {}; (rp.data || []).forEach(x => R.precios[x.zona_retiro + '-' + x.zona_entrega] = x.precio);
@@ -271,10 +265,10 @@ function comercioTxt(c) {
       return;
     }
     c.innerHTML = card(`
-      <div class="flex items-center justify-between"><div><p class="font-black">Estado</p><p id="r-est" class="text-xs"></p></div>
-        <button id="r-on" type="button" class="text-xs font-black px-4 py-2.5 rounded-xl active:scale-95"></button></div>
-      <p id="r-aviso" class="text-[11px] text-brand-700 font-bold"></p>
-      <p class="text-[11px] text-slate-500">Quedás conectado hasta que te desconectes. Activá la campanita 🔔 (arriba) para recibir los pedidos aunque tengas la app cerrada o el celu bloqueado.</p>
+      <div class="text-center"><p class="text-[11px] font-extrabold text-slate-400 uppercase">Estado</p><p id="r-est" class="text-lg"></p></div>
+      <button id="r-on" type="button"></button>
+      <p id="r-aviso" class="text-xs text-brand-700 font-bold text-center"></p>
+      <p class="text-[11px] text-slate-500 text-center">Quedás conectado hasta que te desconectes. Por seguridad te desconectamos solos si pasan ${R.maxH || 12} horas seguidas conectado o si no respondés 3 solicitudes seguidas.</p>
       <div class="flex items-center justify-between text-xs"><span class="font-bold text-slate-600">Pedidos simultáneos (máx.)</span>
         <select id="r-max" class="clean-input rounded-xl px-3 py-1.5">${Array.from({ length: Math.min(R.tope, 2) }, (_, i) => `<option value="${i + 1}" ${p.max_simultaneos === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></div>`) +
       `<div id="r-lista" class="space-y-3 mt-3"></div>`;
@@ -282,7 +276,7 @@ function comercioTxt(c) {
       const quiere = !R.perfil.en_linea;
       const { data, error } = await _sb.rpc('ne_set_online', { p_on: quiere });
       if (error) return mostrarToast(error.message);
-      R.perfil.en_linea = quiere; pintarEstado();
+      R.perfil.en_linea = quiere; R.manualOff = true; pintarEstado(); R.manualOff = false;
       if (quiere) { $('r-aviso').textContent = ''; mostrarToast('Estás conectado'); return; }
       const f = fmtProximo(data && data.proximo);
       $('r-aviso').textContent = f ? 'Te desconectaste. Vas a volver a conectarte automáticamente ' + f + ' (según tus horarios).'
@@ -300,9 +294,14 @@ function comercioTxt(c) {
   function pintarEstado() {
     const p = R.perfil, on = $('r-on'); if (!on) return;
     const ocupado = p.en_linea && R.activos >= p.max_simultaneos;
-    $('r-est').innerHTML = !p.en_linea ? '<span class="text-slate-500 font-bold">⚪ Desconectado</span>' : ocupado ? '<span class="text-amber-600 font-bold">🟠 En reparto / Ocupado</span>' : '<span class="text-brand-600 font-bold">🟢 Conectado</span>';
-    on.textContent = p.en_linea ? 'Desconectarme' : 'Conectarme';
-    on.className = 'text-xs font-black px-4 py-2.5 rounded-xl active:scale-95 ' + (p.en_linea ? 'bg-slate-100 text-slate-700' : 'bg-brand-600 text-white');
+    $('r-est').innerHTML = !p.en_linea ? '<span class="text-slate-500 font-black">⚪ Desconectado</span>' : ocupado ? '<span class="text-amber-600 font-black">🟠 En reparto / Ocupado</span>' : '<span class="text-brand-600 font-black">🟢 Conectado</span>';
+    // Conectarme: botón enorme (es lo que más se usa). Desconectarme: más chico, para no tocarlo sin querer.
+    on.textContent = p.en_linea ? 'Desconectarme' : '🟢 CONECTARME';
+    on.className = p.en_linea ? 'w-full font-black text-base rounded-2xl py-3 bg-slate-100 text-slate-700 active:scale-95'
+                              : 'w-full text-white font-black text-2xl rounded-2xl py-6 shadow-lg ring-4 ring-white/70 bg-gradient-to-r from-brand-700 to-brand-500 active:scale-[.97]';
+    // Si estaba conectado y de golpe aparece desconectado sin que lo haya hecho él, se le explica por qué
+    if (R.prevOn === true && !p.en_linea && !R.manualOff && $('r-aviso')) $('r-aviso').textContent = '⚠️ Te desconectamos solos: pasaron ' + (R.maxH || 12) + ' horas seguidas conectado o no respondiste 3 solicitudes seguidas. Tocá CONECTARME para volver.';
+    R.prevOn = !!p.en_linea;
   }
   async function refrescarPedidos() {
     if (R.tab !== 'pedidos' || !$('r-lista')) return;
@@ -323,7 +322,7 @@ function comercioTxt(c) {
       d.innerHTML = `<div class="flex justify-between items-start"><b class="text-xs text-brand-700">${esc(ESTADOS[o.estado])}</b><b class="${o.estado === 'solicitado' ? 'text-3xl' : 'text-lg'} text-brand-600">${money(o.precio)}</b></div>
         ${o.estado !== 'solicitado' ? '<div data-main></div>' : ''}
         <p class="text-base font-black text-slate-800">📍 Retiro: ${esc(fixDir(o.retiro_dir))}</p>${lineaEntre(o.retiro_dir)}${lineaDetalle(o.retiro_detalle)}<p class="text-base font-black text-slate-800">🏁 Entrega: ${esc(fixDir(o.entrega_dir))}</p>${lineaEntre(o.entrega_dir)}${lineaDetalle(o.entrega_detalle)}${resumenPago(o, false)}${navFila(o)}
-        ${o.comercio ? `<p class="text-[11px] text-slate-400">${comercioTxt(o.comercio)}</p>` : ''}<p class="text-[11px] text-slate-400">Cliente: ${esc(o.cliente_nombre)}</p>
+        ${o.comercio ? `<p class="text-[11px] text-slate-400">Comercio: ${esc(o.comercio)}</p>` : ''}<p class="text-[11px] text-slate-400">Cliente: ${esc(o.cliente_nombre)}</p>
         <div class="flex flex-wrap gap-2 pt-1" data-acc></div>`;
       const acc = d.querySelector('[data-acc]');
       const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'flex-1 min-w-[40%] font-black rounded-xl active:scale-95 ' + (o.estado === 'solicitado' ? 'text-base py-4 ' : 'text-sm py-3 ') + cls; b.textContent = t; b.onclick = async () => { b.disabled = true; await fn(); b.disabled = false; }; acc.appendChild(b); };
@@ -422,7 +421,7 @@ function comercioTxt(c) {
       <p id="sol-cuenta" class="text-center text-lg font-black text-slate-700"></p>
       <p class="text-center text-5xl font-black text-brand-600">${money(o.precio)}</p>
       <div class="space-y-1.5"><p class="text-xl font-black text-slate-900">📍 Retiro: ${esc(fixDir(o.retiro_dir))}</p>${lineaEntre(o.retiro_dir)}${lineaDetalle(o.retiro_detalle)}<p class="text-xl font-black text-slate-900">🏁 Entrega: ${esc(fixDir(o.entrega_dir))}</p>${lineaEntre(o.entrega_dir)}${lineaDetalle(o.entrega_detalle)}
-      ${o.comercio ? `<p class="text-sm text-slate-500">${comercioTxt(o.comercio)}</p>` : ''}</div>
+      ${o.comercio ? `<p class="text-sm text-slate-500">Comercio: ${esc(o.comercio)}</p>` : ''}</div>
       <div class="bg-amber-50 rounded-2xl p-3 space-y-1">${resumenPago(o, false)}</div>
       <button id="sol-mapa" type="button" class="w-full bg-white border-2 border-brand-200 text-brand-700 font-black text-sm rounded-2xl py-3 active:scale-95">🧭 Ver cómo llegar (Google Maps)</button>
       <button id="sol-ok" type="button" class="w-full bg-gradient-to-r from-brand-700 to-brand-500 text-white font-black text-xl rounded-2xl py-5 shadow-lg active:scale-[.98]">ACEPTAR</button>

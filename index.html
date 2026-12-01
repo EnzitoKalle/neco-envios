@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neco Envíos | Envíos locales en Necochea & Quequén</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b6e5a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NecoEnvíos">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
+<link rel="preconnect" href="https://itpkfuprqihmclsqjfki.supabase.co" crossorigin>
+<link rel="preconnect" href="https://unpkg.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script>
+tailwind.config = { theme: { extend: {
+  fontFamily: { sans: ['"Plus Jakarta Sans"', 'sans-serif'] },
+  colors: { brand: { 50:'#ecfaf5',100:'#d1f2e8',200:'#a3e4d0',300:'#6fd0b5',400:'#34b89a',500:'#12896f',600:'#0b6e5a',700:'#09574a' } }
+}}}
+</script>
+<style>
+body{font-family:'Plus Jakarta Sans',sans-serif;background:#fbf8f2;color:#1e293b;overflow-x:hidden}
+.clean-nav{background:rgba(255,255,255,.95);backdrop-filter:blur(12px);border-bottom:1px solid #e2e8f0}
+.clean-card{background:#fff;border:1px solid #ebe5d8;box-shadow:0 3px 14px -3px rgba(120,90,30,.08);transition:all .2s ease-in-out}
+.clean-card:hover{border-color:#a3e4d0;box-shadow:0 8px 20px -4px rgba(0,0,0,.08)}
+.clean-modal{background:#fff;border:1px solid #e2e8f0;box-shadow:0 25px 50px -12px rgba(0,0,0,.25)}
+.clean-input{background:#fcfaf6;border:1px solid #d9d2c3;color:#0f172a}
+.clean-input:focus{border-color:#12896f;background:#fff;box-shadow:0 0 0 3px rgba(18,137,111,.15);outline:none}
+.custom-scrollbar::-webkit-scrollbar{display:none}.custom-scrollbar{-ms-overflow-style:none;scrollbar-width:none}
+@keyframes toastSlide{0%{transform:translateY(100px);opacity:0}100%{transform:translateY(0);opacity:1}}
+.toast-animate{animation:toastSlide .3s cubic-bezier(.16,1,.3,1) forwards}
+@media(max-width:640px){.modal-bottom-sheet{align-items:flex-end!important;padding:0!important}
+.modal-bottom-sheet>div{border-bottom-left-radius:0!important;border-bottom-right-radius:0!important;max-height:88vh!important}}
+#mapa{height:260px;border-radius:1rem;z-index:0}
+.suger{max-height:170px;overflow-y:auto}
+.neco-conf{position:absolute;top:-40px;animation:necoconf 2.8s ease-in forwards}
+@keyframes necoconf{to{transform:translateY(112vh) rotate(380deg);opacity:.9}}
+.neco-moto{display:inline-block;animation:necobounce 1.2s ease-in-out infinite}
+@keyframes necobounce{50%{transform:translateY(-3px)}}
+@keyframes necofade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+#v-inicio>*{animation:necofade .5s ease both}#v-inicio>*:nth-child(2){animation-delay:.08s}#v-inicio>*:nth-child(3){animation-delay:.16s}#v-inicio>*:nth-child(4){animation-delay:.24s}
+</style>
+</head>
+<body class="antialiased pb-28 min-h-screen selection:bg-brand-500 selection:text-white">
+
+<div id="toast" class="fixed bottom-6 right-6 z-[60] hidden max-w-sm w-full px-4">
+  <div class="bg-slate-900 text-white px-5 py-4 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-3 toast-animate">
+    <div class="w-10 h-10 rounded-xl bg-brand-400/20 text-brand-300 flex items-center justify-center flex-shrink-0"><i data-lucide="check-circle-2" class="w-6 h-6"></i></div>
+    <p class="text-sm text-slate-100 flex-1 min-w-0" id="toast-txt"></p>
+  </div>
+</div>
+
+<header class="clean-nav sticky top-0 z-40 shadow-sm">
+  <div class="max-w-2xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-1.5">
+    <div class="flex items-center gap-1.5 cursor-pointer group" onclick="irInicio()">
+      <div class="w-9 h-9 bg-gradient-to-tr from-brand-700 via-brand-500 to-brand-300 rounded-xl flex items-center justify-center font-black text-white text-lg shadow-md group-hover:scale-105 transition">N</div>
+      <div>
+        <h1 class="text-sm sm:text-lg font-black tracking-tight leading-none text-slate-900">Neco<span class="text-transparent bg-clip-text bg-gradient-to-r from-brand-600 to-brand-400">Envíos</span></h1>
+        <p class="text-[8px] text-slate-400 font-extrabold tracking-widest uppercase mt-0.5">Envíos locales</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button onclick="abrirMisPedidos()" type="button" class="bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 p-2 rounded-xl active:scale-95 shadow-sm" title="Mis pedidos"><i data-lucide="history" class="w-4 h-4 text-brand-500"></i></button>
+      <button id="btn-google" onclick="loginGoogle()" type="button" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold px-2.5 py-2 rounded-xl flex items-center gap-1.5 active:scale-95 shadow-sm">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
+        <span id="lbl-google" class="hidden sm:inline">Ingresar</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-2xl mx-auto px-4 pt-5">
+
+  <!-- INICIO -->
+  <section id="v-inicio" class="space-y-4">
+    <div class="text-center pt-2 pb-1">
+      <img src="icon-192.png" alt="" class="w-16 h-16 mx-auto rounded-2xl shadow-md mb-2">
+      <h2 id="saludo" class="text-2xl font-black text-slate-900">¡Hola! ¿Qué necesitás hoy?</h2>
+      <p class="text-sm text-slate-500 mt-1">Tu envío en Necochea y Quequén, en minutos y con repartidores de acá.</p>
+    </div>
+    <button onclick="irCliente()" type="button" class="clean-card w-full rounded-3xl p-6 text-left flex items-center gap-4 active:scale-[.98]">
+      <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-400 text-white flex items-center justify-center shadow-md"><i data-lucide="package" class="w-7 h-7"></i></div>
+      <div class="flex-1"><h3 class="font-black text-lg text-slate-900">Solicitar envío</h3><p class="text-xs text-slate-500">Retiramos en un lugar y lo llevamos a otro.</p></div>
+      <i data-lucide="arrow-right" class="w-5 h-5 text-brand-500"></i>
+    </button>
+    <button onclick="irRepartidor()" type="button" class="clean-card w-full rounded-3xl p-6 text-left flex items-center gap-4 active:scale-[.98]">
+      <div class="w-14 h-14 rounded-2xl bg-slate-900 text-brand-300 flex items-center justify-center shadow-md"><i data-lucide="bike" class="w-7 h-7"></i></div>
+      <div class="flex-1"><h3 class="font-black text-lg text-slate-900">Unirme como repartidor</h3><p class="text-xs text-slate-500">Elegí tus zonas, poné tu precio y ganá.</p></div>
+      <i data-lucide="arrow-right" class="w-5 h-5 text-brand-500"></i>
+    </button>
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div class="bg-white rounded-2xl p-3 border border-amber-100"><div class="text-xl">🛡️</div><p class="text-[11px] font-black text-slate-700 leading-tight mt-1">Repartidores verificados</p></div>
+      <div class="bg-white rounded-2xl p-3 border border-amber-100"><div class="text-xl">💵</div><p class="text-[11px] font-black text-slate-700 leading-tight mt-1">Pagás directo al repartidor</p></div>
+      <div class="bg-white rounded-2xl p-3 border border-amber-100"><div class="text-xl">💬</div><p class="text-[11px] font-black text-slate-700 leading-tight mt-1">Chat con tu repartidor</p></div>
+    </div>
+  </section>
+
+  <!-- CLIENTE -->
+  <section id="v-cliente" class="hidden space-y-4">
+    <button onclick="irInicio()" type="button" class="text-xs font-bold text-brand-600 flex items-center gap-1"><i data-lucide="arrow-left" class="w-4 h-4"></i> Volver</button>
+    <h2 class="text-xl font-black text-slate-900">Pedí tu envío</h2>
+    <div id="aviso-comercio" class="hidden bg-brand-50 border border-brand-200 text-brand-700 text-xs font-bold rounded-2xl px-4 py-3"></div>
+
+    <div class="clean-card rounded-3xl p-5 space-y-4">
+      <div id="dir-guardadas-box" class="hidden">
+        <p class="text-[11px] font-extrabold text-slate-500 uppercase">Tus direcciones · tocá una para usarla en <b id="ult-lbl" class="text-brand-700">el retiro</b></p>
+        <div id="dir-guardadas" class="flex flex-wrap gap-1.5 mt-1.5"></div>
+      </div>
+      <div>
+        <label for="in-r" class="text-sm font-black text-slate-800">📍 ¿Dónde retiramos?</label>
+        <input id="in-r" maxlength="150" autocomplete="off" enterkeyhint="next" class="clean-input w-full rounded-xl px-3 py-3 text-sm mt-1" placeholder="Calle y altura. Ej: 70 bis 3722">
+        <div id="zona-r" class="mt-1"></div>
+        <input id="det-r" maxlength="150" autocomplete="off" class="clean-input w-full rounded-xl px-3 py-2.5 text-sm mt-1" placeholder="Detalles (opcional): piso, depto, interno, no tengo timbre…">
+      </div>
+      <div>
+        <label for="in-e" class="text-sm font-black text-slate-800">🏁 ¿Dónde entregamos?</label>
+        <input id="in-e" maxlength="150" autocomplete="off" enterkeyhint="done" class="clean-input w-full rounded-xl px-3 py-3 text-sm mt-1" placeholder="Calle y altura. Ej: 62 2150">
+        <div id="zona-e" class="mt-1"></div>
+        <input id="det-e" maxlength="150" autocomplete="off" class="clean-input w-full rounded-xl px-3 py-2.5 text-sm mt-1" placeholder="Detalles (opcional): piso, depto, interno, no tengo timbre…">
+      </div>
+      <p class="text-[11px] text-slate-400">Escribí la calle y la altura como se dice acá, por ejemplo «70 bis 3722». Con eso alcanza, nosotros ubicamos la zona.</p>
+    </div>
+
+    <div class="clean-card rounded-3xl p-5 space-y-3">
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="text-[11px] font-extrabold text-slate-500 uppercase">Tu nombre</label>
+          <input id="c-nombre" maxlength="60" class="clean-input w-full rounded-xl px-3 py-2.5 text-sm mt-1" placeholder="Nombre"></div>
+        <div><label class="text-[11px] font-extrabold text-slate-500 uppercase">Tu WhatsApp</label>
+          <input id="c-wsp" inputmode="tel" maxlength="20" class="clean-input w-full rounded-xl px-3 py-2.5 text-sm mt-1" placeholder="2262 ..."></div>
+      </div>
+      <p class="text-[11px] text-slate-400">Tu número no se muestra al repartidor: hablan por el chat de la app.</p>
+      <label id="tc-box" class="flex items-start gap-2 text-xs font-bold text-slate-700"><input id="tc-ok" type="checkbox" class="w-5 h-5 mt-0.5"> <span>Estoy de acuerdo con los <button type="button" id="tc-leer" class="underline text-brand-700 font-black">Términos y condiciones</button></span></label>
+      <button id="btn-consultar" onclick="consultar()" type="button" class="w-full bg-gradient-to-r from-brand-700 to-brand-500 text-white font-black text-sm rounded-2xl py-3.5 shadow-md active:scale-[.98] flex items-center justify-center gap-2"><i data-lucide="search" class="w-4 h-4"></i> Ver repartidores disponibles</button>
+    </div>
+    <p id="err-sol" class="hidden text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3"></p>
+
+    <div id="res-box" class="hidden space-y-3">
+      <div class="clean-card rounded-3xl p-5 space-y-3">
+        <div><p class="font-black text-slate-900 text-sm">Filtrá según lo que necesites</p>
+          <p class="text-[11px] text-slate-500">Le pagás directo al repartidor que elijas. Estos filtros muestran solo a los que se ajustan a vos.</p></div>
+        <div><label class="text-[11px] font-extrabold text-slate-500 uppercase">¿Cómo querés pagar el envío?</label>
+          <select id="f-met" class="clean-input w-full rounded-xl px-3 py-2.5 text-sm mt-1"><option value="todos">Cualquiera</option><option value="efectivo">💵 Efectivo</option><option value="transferencia">🏦 Transferencia</option></select></div>
+        <div><label class="text-[11px] font-extrabold text-slate-500 uppercase">¿Cuándo pagás el envío?</label>
+          <select id="f-mom" class="clean-input w-full rounded-xl px-3 py-2.5 text-sm mt-1"><option value="todos">Cualquiera</option><option value="entrega">📦 Al recibir (en destino)</option><option value="retiro">Al retirar</option></select></div>
+        <div><label class="text-[11px] font-extrabold text-slate-500 uppercase">¿El repartidor paga tu compra en el comercio?</label>
+          <select id="f-adel" class="clean-input w-full rounded-xl px-3 py-2.5 text-sm mt-1"><option value="todos">Cualquiera</option><option value="si">🛒 Sí, que la pague él y yo se la devuelvo</option></select></div>
+        <div><label class="text-[11px] font-extrabold text-slate-500 uppercase">¿Qué vehículo necesitás?</label>
+          <select id="f-veh" class="clean-input w-full rounded-xl px-3 py-2.5 text-sm mt-1"><option value="todos">Cualquiera</option><option value="moto">🏍️ Moto</option><option value="auto">🚗 Auto (paquetes grandes o frágiles)</option><option value="bici">🚲 Bici</option></select></div>
+      </div>
+      <p id="rep-cant" class="text-xs font-bold text-slate-500 px-1"></p>
+      <div id="lista-rep" class="space-y-3"></div>
+    </div>
+  </section>
+
+  <!-- REPARTIDOR (se completa en la Parte 2B) -->
+  <section id="v-repartidor" class="hidden"></section>
+</main>
+
+<footer class="max-w-2xl mx-auto px-4 pt-8 pb-4 text-center text-[11px] text-slate-400 space-y-1">
+  <p>NecoEnvíos · Necochea &amp; Quequén</p>
+  <p><button type="button" onclick="mostrarLegal('terminos')" class="underline hover:text-brand-600">Términos y condiciones</button> · <button type="button" onclick="mostrarLegal('privacidad')" class="underline hover:text-brand-600">Política de privacidad</button></p>
+</footer>
+
+<!-- MODAL: CHAT / PEDIDO -->
+<div id="modal-chat" class="modal-bottom-sheet fixed inset-0 bg-slate-900/40 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+  <div class="clean-modal rounded-3xl p-5 w-full max-w-md flex flex-col gap-3 max-h-[90vh] overflow-y-auto text-slate-800">
+    <div id="ch-push"></div>
+    <div class="flex justify-between items-start">
+      <div class="min-w-0"><h3 class="text-base font-black text-slate-900">Tu pedido</h3><span id="ch-estado" class="inline-block mt-1 text-[11px] font-black px-2.5 py-1 rounded-full bg-brand-100 text-brand-700"></span></div>
+      <div class="flex items-center gap-1.5 flex-shrink-0">
+        <a id="ch-ayuda" href="#" target="_blank" rel="noopener" class="hidden bg-amber-50 border border-amber-300 text-amber-800 text-xs font-black rounded-xl px-3 py-1.5 active:scale-95">🆘 Necesito ayuda</a>
+        <button onclick="cerrarChat()" type="button" class="p-1 rounded-full text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+    </div>
+    <div id="ch-rep" class="hidden flex items-center gap-3 bg-brand-50 rounded-2xl p-2.5"></div>
+    <div id="ch-pasos" class="hidden"></div>
+    <div id="ch-mapa-box" class="hidden space-y-1"><div id="ch-mapa" style="height:170px;border-radius:1rem;z-index:0"></div><p id="ch-mapa-txt" class="text-[11px] font-bold text-brand-700"></p></div>
+    <div id="ch-info" class="text-[11px] text-slate-500 space-y-0.5"></div>
+    <div id="ch-msgs" class="custom-scrollbar flex-1 min-h-[180px] max-h-[40vh] overflow-y-auto bg-slate-50 rounded-2xl p-3 space-y-2"></div>
+    <div id="ch-acciones" class="space-y-2"></div>
+    <div id="ch-rapidas" class="flex gap-1.5 overflow-x-auto custom-scrollbar"></div>
+    <div id="ch-form" class="flex gap-2">
+      <input id="ch-input" maxlength="1000" class="clean-input flex-1 rounded-xl px-3 py-2.5 text-sm" placeholder="Escribí un mensaje...">
+      <button onclick="enviarMsg()" type="button" class="bg-brand-600 text-white rounded-xl px-4 active:scale-95"><i data-lucide="send" class="w-4 h-4"></i></button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: CONFIRMAR PEDIDO -->
+<div id="modal-conf" class="modal-bottom-sheet fixed inset-0 bg-slate-900/40 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+  <div class="clean-modal rounded-3xl p-5 w-full max-w-md space-y-3 max-h-[90vh] overflow-y-auto">
+    <div class="flex justify-between items-start"><h3 class="text-base font-black text-slate-900">¿Es lo que necesitás?</h3>
+      <button onclick="cerrarModal('modal-conf')" type="button" class="p-1 text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <div id="conf-cont" class="space-y-3"></div>
+    <div class="space-y-2">
+      <button id="conf-ok" type="button" class="w-full bg-gradient-to-r from-brand-700 to-brand-500 text-white font-black text-sm rounded-2xl py-3.5 shadow-md active:scale-[.98]">Sí, solicitar</button>
+      <button id="conf-no" type="button" onclick="cerrarModal('modal-conf')" class="w-full bg-slate-100 text-slate-700 font-black text-sm rounded-2xl py-3 active:scale-[.98]">No, necesito otro</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: MIS PEDIDOS -->
+<div id="modal-pedidos" class="modal-bottom-sheet fixed inset-0 bg-slate-900/40 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+  <div class="clean-modal rounded-3xl p-5 w-full max-w-md space-y-3 max-h-[88vh] overflow-y-auto">
+    <div class="flex justify-between items-center"><h3 class="text-base font-black text-slate-900">Mis pedidos</h3>
+      <button onclick="cerrarModal('modal-pedidos')" type="button" class="p-1 text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <div id="lista-pedidos" class="space-y-2"></div>
+    <p class="text-[11px] text-slate-400">Para no perder tu historial si cambiás de teléfono, tocá "Ingresar" y vinculá tu cuenta de Google.</p>
+  </div>
+</div>
+
+<!-- MODAL: LEGAL -->
+<div id="modal-legal" class="modal-bottom-sheet fixed inset-0 bg-slate-900/40 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+  <div class="clean-modal rounded-3xl p-6 w-full max-w-md space-y-3 max-h-[90vh] overflow-y-auto">
+    <div class="flex justify-between items-start"><h3 id="legal-titulo" class="text-lg font-black text-slate-900"></h3>
+      <button onclick="cerrarModal('modal-legal')" type="button" class="p-1 text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+    <div id="legal-texto" class="text-xs text-slate-600 leading-relaxed space-y-2"></div>
+  </div>
+</div>
+
+<script src="zonas-calle.js"></script>
+<script>
+/* ============ CONFIG ============ */
+const SUPABASE_URL = "https://itpkfuprqihmclsqjfki.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_sW8WBd-hoa155VOla5xj8A__0X494yO"; // clave pública (segura de exponer, la protege el RLS)
+const _sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const TEL_AYUDA = "542262541305"; // WhatsApp de ayuda (con código de país, sin + ni espacios)
+const EMAIL_ADMIN = "enzitohkallepremium@gmail.com"; // solo para mostrar el botón; la seguridad real está en la base
+
+/* ============ UTILIDADES ============ */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => '$' + Number(n).toLocaleString('es-AR');
+const ico = () => { try { lucide.createIcons(); } catch(e){} };
+let toastT;
+function mostrarToast(m){ $('toast-txt').textContent = m; $('toast').classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(()=>$('toast').classList.add('hidden'), 3500); }
+function abrirModal(id){ $(id).classList.remove('hidden'); ico(); }
+function cerrarModal(id){ $(id).classList.add('hidden'); }
+function vista(v){ ['inicio','cliente','repartidor'].forEach(x => $('v-'+x).classList.toggle('hidden', x!==v)); window.scrollTo(0,0); }
+function saludar(){
+  const h = new Date().getHours(), t = h < 6 ? 'Buenas noches' : h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
+  let n = ''; try { n = (localStorage.getItem('ne_nombre') || '').trim().split(/\s+/)[0]; } catch (e) {}
+  $('saludo').textContent = '¡' + t + (n ? ', ' + n : '') + '! ¿Qué necesitás hoy?';
+}
+function irInicio(){ vista('inicio'); saludar(); }
+const ESTADOS_CLI = { solicitado:'Esperando que el repartidor acepte', aceptado:'¡Tu repartidor aceptó!', en_camino_retiro:'Va camino al retiro', retirado:'Ya lo retiró y va para tu casa', entregado:'¡Entregado! 🎉', cancelado:'Cancelado', rechazado:'No pudo tomarlo', vencido:'Sin respuesta' };
+const ESTADOS = { solicitado:'Esperando al repartidor', aceptado:'Pedido aceptado', en_camino_retiro:'En camino al retiro', retirado:'Retirado, en camino a la entrega', entregado:'Entregado', cancelado:'Cancelado', rechazado:'Rechazado', vencido:'Vencido' };
+const CANCELABLES = ['solicitado'];   // solo se puede cancelar antes de que el repartidor acepte
+const ABIERTOS = ['solicitado','aceptado','en_camino_retiro','retirado'];
+
+/* ============ SESIÓN (anónima por defecto, Google opcional) ============ */
+let sesion = null;
+async function asegurarSesion(){
+  let { data } = await _sb.auth.getSession();
+  if (!data.session) {
+    const r = await _sb.auth.signInAnonymously();
+    if (r.error) { mostrarToast('No pudimos iniciar sesión: ' + r.error.message); throw r.error; }
+    data = r.data;
+  }
+  sesion = data.session; pintarLogin(); return sesion;
+}
+const esAnon = () => !!(sesion && sesion.user && sesion.user.is_anonymous);
+function pintarLogin(){ const lg = !!(sesion && !esAnon()); $('lbl-google').textContent = lg ? 'Salir' : 'Ingresar'; $('lbl-google').classList.toggle('hidden', !lg); $('btn-google').title = lg ? 'Cerrar sesión' : 'Ingresar con Google'; }
+/* ---- App Android (Capacitor): Google no deja iniciar sesión dentro de una vista web, así que se abre en el navegador del celu y vuelve con un link ---- */
+const esNativo = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const APP_REDIRECT = 'com.necoenvios.repartidor://auth';
+async function loginGoogleNativo(){
+  try {
+    const { Browser } = window.Capacitor.Plugins;
+    const r = await _sb.auth.signInWithOAuth({ provider:'google', options:{ redirectTo: location.origin + '/app-auth.html', skipBrowserRedirect: true } });   // vuelve por una página nuestra, que reabre la app
+    if (r.error) return mostrarToast('Error: ' + r.error.message);
+    await Browser.open({ url: r.data.url });
+  } catch (e) { mostrarToast('No se pudo abrir el ingreso con Google: ' + (e.message || e)); }
+}
+if (esNativo()) {
+  window.Capacitor.Plugins.App.addListener('appUrlOpen', async ({ url }) => {
+    if (!String(url).startsWith(APP_REDIRECT)) return;
+    try { await window.Capacitor.Plugins.Browser.close(); } catch (e) {}
+    const q = new URLSearchParams((url.split('#')[1] || '') + '&' + (url.split('?')[1] || '').split('#')[0]);
+    let err = null;
+    if (q.get('access_token') && q.get('refresh_token')) { const r = await _sb.auth.setSession({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token') }); err = r.error; }
+    else if (q.get('code')) { const r = await _sb.auth.exchangeCodeForSession(q.get('code')); err = r.error; }
+    else err = { message: q.get('error_description') || 'No llegó la sesión' };
+    if (err) mostrarToast('Error al ingresar: ' + err.message); else location.reload();
+  });
+}
+async function loginGoogle(){
+  if (sesion && !esAnon()) { if (confirm('¿Cerrar sesión de Google?')) { localStorage.removeItem('ne_volver'); await _sb.auth.signOut(); location.reload(); } return; }
+  if (esNativo()) return loginGoogleNativo();
+  let r;
+  if (esAnon()) r = await _sb.auth.linkIdentity({ provider:'google', options:{ redirectTo: location.origin } });
+  if (!esAnon() || (r && r.error)) r = await _sb.auth.signInWithOAuth({ provider:'google', options:{ redirectTo: location.origin } });
+  if (r && r.error) mostrarToast('Error: ' + r.error.message);
+}
+_sb.auth.onAuthStateChange((_e, s) => { if (s) { sesion = s; pintarLogin(); } });
+
+/* ============ ZONAS (el mapa ya no se muestra: solo se usa para calcular la zona) ============ */
+let zonas = [];
+function rgbaOk(c){ return /^rgba?\([\d\s.,]+\)$/.test(c||'') ? c : '#12896f'; }
+function enPoligono(lat, lng, geo){
+  const ring = geo.coordinates[0]; let dentro = false;
+  for (let i=0,j=ring.length-1; i<ring.length; j=i++){
+    const xi=ring[i][0], yi=ring[i][1], xj=ring[j][0], yj=ring[j][1];
+    if (((yi>lat)!==(yj>lat)) && (lng < (xj-xi)*(lat-yi)/(yj-yi)+xi)) dentro = !dentro;
+  }
+  return dentro;
+}
+function zonaDe(lat, lng){ const z = zonas.find(z => enPoligono(lat, lng, z.geojson)); return z ? z.nombre : null; }
+async function cargarZonas(){
+  let cache = null; try { cache = JSON.parse(localStorage.getItem('ne_zonas_v1') || 'null'); } catch (e) {}
+  const pedir = async () => {
+    const { data, error } = await _sb.from('ne_zonas').select('id,nombre,color,orden,geojson').order('orden');
+    if (error) { if (!cache) mostrarToast('No se pudieron cargar las zonas'); return; }
+    zonas = data || []; try { localStorage.setItem('ne_zonas_v1', JSON.stringify(zonas)); } catch (e) {}
+  };
+  if (cache && cache.length) { zonas = cache; pedir(); return; }   // usa lo guardado y actualiza en segundo plano
+  await pedir();
+}
+function mkIcon(color, letra){ return L.divIcon({ className:'', html:`<div style="background:${color};color:#fff;width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)"><b style="transform:rotate(45deg);font-size:12px">${letra}</b></div>`, iconSize:[28,28], iconAnchor:[14,28] }); }
+function fixDir(s){ return String(s||'').replace(/^\s*(\d+[a-zA-Z]?)\s*,\s*([^,]+)(.*)$/, '$2 $1$3'); }
+// Photon (buscador de direcciones de Komoot, con datos de OpenStreetMap). Acepta errores de tipeo y escritura a medias.
+function dist(a, b){ const R = 6371000, rad = x => x * Math.PI / 180, dLa = rad(b.lat - a.lat), dLo = rad(b.lng - a.lng);
+  const h = Math.sin(dLa/2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLo/2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+// Entiende como se habla acá: "70 3722", "calle 70 bis 3722", "av 59 1234", "62 bis, 2150"
+function parseDir(q){
+  const m = String(q).trim().match(/^(?:(av\.?|avenida|diag\.?|diagonal)\s+)?(?:calle\s+|c\/|c\.\s*)?(\d{1,3})\s*(bis)?\s*(?:,|n[°º.]?|nro\.?|numero|número|altura|al)?\s*(\d{1,5})?$/i);
+  if (!m) return null;
+  const pref = m[1] ? (/^d/i.test(m[1]) ? 'Diagonal ' : 'Av. ') : 'Calle ';
+  return { calle: m[2], bis: !!m[3], altura: m[4] || '', texto: pref + m[2] + (m[3] ? ' bis' : '') + (m[4] ? ' ' + m[4] : '') };
+}
+const VEH = { moto:'🏍️ Moto', bici:'🚲 Bici', auto:'🚗 Auto' };
+// Borra las fotos (DNI y rostro) de un repartidor en el almacenamiento. Devuelve cuántos archivos no se pudieron borrar.
+async function borrarArchivosRep(uid){
+  let fallos = 0;
+  for (const bucket of ['ne-dni', 'ne-rostros']) {
+    try {
+      const l = await _sb.storage.from(bucket).list(uid);
+      if (l.data && l.data.length) { const r = await _sb.storage.from(bucket).remove(l.data.map(f => uid + '/' + f.name)); if (r.error) fallos++; }
+    } catch (e) { fallos++; }
+  }
+  return fallos;
+}
+// Resumen de cómo se paga (lo usan el cliente, el repartidor y el chat)
+function resumenPago(p, esCli){
+  const met = p.pago_envio_metodo === 'transferencia' ? 'transferencia' : 'efectivo';
+  const cuando = p.pago_envio_momento === 'retiro' ? 'en el retiro' : 'en la entrega';
+  const adel = Number(p.adelanto_monto || 0);
+  let h = '<p class="text-xs text-slate-700">💵 ' + (esCli ? 'Pagás el envío' : 'Cobrás el envío') + ' (<b>' + money(p.precio) + '</b>) por <b>' + met + '</b> <b>' + cuando + '</b>.</p>';
+  if (adel > 1) {
+    h += '<p class="text-xs text-slate-700">🛒 ' + (esCli ? 'El repartidor paga <b>' + money(adel) + '</b> en el comercio y se lo devolvés al recibir el pedido.' : 'Pagás <b>' + money(adel) + '</b> en el comercio y se lo cobrás al cliente en la entrega.') + '</p>';
+    const tot = adel + (p.pago_envio_momento === 'entrega' ? Number(p.precio) : 0);
+    h += '<p class="text-xs font-black text-slate-900">Total ' + (esCli ? 'a pagar' : 'a cobrar') + ' en la entrega: ' + money(tot) + '</p>';
+  } else if (adel === 1) {
+    h += '<p class="text-xs text-slate-700">🛒 ' + (esCli ? 'El repartidor paga tu compra en el comercio y se la devolvés al recibir el pedido. El monto lo acuerdan por el chat.' : 'Pagás la compra en el comercio y se la cobrás al cliente en la entrega. El monto lo acuerdan por el chat.') + '</p>';
+  }
+  return h;
+}
+/* ============ DIRECCIONES: el cliente solo escribe. La zona sale de la CALLE y la ALTURA (sin mapa, sin GPS, sin buscadores) ============ */
+const ZC = window.ZonasCalle;
+const nombreZona = s => String(s || '').replace(/\.\s*$/, '');
+// Un punto dentro de una zona: solo sirve de ubicación de respaldo para el mapa del repartidor si no se encuentra el pin
+function puntoEnZona(z){
+  const ring = z.geojson.coordinates[0]; let sx = 0, sy = 0; ring.forEach(p => { sx += p[0]; sy += p[1]; });
+  const c = { lng: sx / ring.length, lat: sy / ring.length };
+  if (enPoligono(c.lat, c.lng, z.geojson)) return c;
+  const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  for (let i = 1; i <= 20; i++) for (let j = 1; j <= 20; j++) { const lng = x0 + (x1 - x0) * i / 21, lat = y0 + (y1 - y0) * j / 21; if (enPoligono(lat, lng, z.geojson)) return { lat, lng }; }
+  return { lat: ring[0][1], lng: ring[0][0] };
+}
+// D[k] = { dir, zona, zid, key, lat, lng, pin, pinP }.  zona/zid mandan el precio; lat/lng son solo el PIN aproximado para el repartidor.
+const D = { r:null, e:null };
+const estD = { r:{ t:'vacio' }, e:{ t:'vacio' } };     // vacio | ok | elegir | fuera
+const timD = { r:null, e:null };
+let ultimoCampo = 'r', guardadas = [];
+const SUF_APROX = ' (ubicación aproximada)';
+const dirFinal = k => D[k].dir;
+const detHtml = d => d ? '<p class="text-xs font-bold text-amber-700">📝 ' + esc(d) + '</p>' : '';   // detalle del pedido (piso, depto, timbre…)
+function dirTexto(k){ const t = $('in-' + k).value.trim(), e = ZC.texto(t), p = parseDir(t); return (e || ((p && p.altura) ? p.texto : t)).slice(0, 150); }   // e = texto prolijo para diagonal / pasaje
+function setEstD(k, t, msg, dbg){ estD[k] = { t, msg, dbg }; pintarZonaDir(k); }
+const DEBUG = new URLSearchParams(location.search).has('debug');   // ?debug=1 muestra la zona calculada (solo para probar)
+function pintarZonaDir(k){
+  const box = $('zona-' + k), s = estD[k];
+  if (s.t === 'vacio') { box.innerHTML = ''; return; }
+  const dbg = (DEBUG && s.dbg) ? ' <span class="text-slate-400 font-normal">[' + esc(s.dbg) + ']</span>' : '';
+  if (s.t === 'ok') {
+    const yaGuardada = guardadas.some(g => g.dir.replace(SUF_APROX, '') === D[k].dir);
+    box.innerHTML = '<p class="text-[11px] font-bold text-brand-700">✓ Dirección lista' + dbg + (!yaGuardada ? ' <button type="button" data-guardar class="underline text-amber-700 font-bold ml-1">💾 Guardar</button>' : '') + '</p>';
+    const g = box.querySelector('[data-guardar]'); if (g) g.onclick = () => guardarDir(k);
+    return;
+  }
+  if (s.t === 'fuera') { box.innerHTML = '<p class="text-[11px] font-bold text-rose-600">🚫 ' + esc(ZC.FUERA) + dbg + '</p>'; return; }
+  box.innerHTML = '<p class="text-[11px] font-bold text-amber-600">' + esc(s.msg || 'Escribí la calle y la altura (ej: 70 bis 3722)') + '</p>';
+}
+// Calcula la zona con el motor de calles. final = true cuando la persona terminó de escribir (si no se entiende, se le pide elegir)
+function ubicar(k, final){
+  clearTimeout(timD[k]);
+  const txt = $('in-' + k).value.trim();
+  if (txt.length < 4) { D[k] = null; setEstD(k, 'vacio'); return; }
+  if (!zonas.length) return;
+  const res = ZC.calcular(txt);
+  if (!res) { D[k] = null; if (final) setEstD(k, 'ilegible', 'No pudimos leer la dirección. Escribila con calle y altura (ej: 70 bis 3722).'); else setEstD(k, 'vacio'); return; }
+  if (res.fuera) { D[k] = null; setEstD(k, 'fuera', null, res.ent || res.txt); limpiarLista(); return; }
+  const zid = ZC.idDeZona(res.key, zonas), z = zonas.find(x => String(x.id) === String(zid));
+  if (!z) { D[k] = null; setEstD(k, 'ilegible', 'No pudimos ubicar esa dirección. Revisá la calle y la altura.'); return; }
+  const dir = dirTexto(k);
+  if (D[k] && D[k].dir === dir && String(D[k].zid) === String(z.id)) { setEstD(k, 'ok', null, (res.ent || res.txt) + ' · ' + nombreZona(z.nombre)); return; }
+  const p = puntoEnZona(z);
+  D[k] = { dir, zona: nombreZona(z.nombre), zid: z.id, key: res.key, lat: p.lat, lng: p.lng, pin: false, pinP: null };
+  setEstD(k, 'ok', null, (res.ent || res.txt) + ' · ' + nombreZona(z.nombre)); limpiarLista();
+}
+/* La ubicación exacta la resuelve el repartidor con Google Maps usando la dirección escrita. Acá solo se guarda un punto de la zona (la base lo pide). */
+// Pone una dirección ya conocida (guardada, repetir pedido, link de un comercio): la zona se calcula igual, por la calle y la altura
+function fijarDir(k, dir, lat, lng){
+  clearTimeout(timD[k]); limpiarLista();
+  const aprox = String(dir).includes(SUF_APROX), limpia = String(dir).replace(SUF_APROX, '').slice(0, 150);
+  $('in-' + k).value = limpia;
+  const res = ZC.calcular(limpia), zid = (res && !res.fuera) ? ZC.idDeZona(res.key, zonas) : null, z = zid != null ? zonas.find(x => String(x.id) === String(zid)) : null;
+  if (z) {
+    const tienePin = isFinite(lat) && isFinite(lng) && !aprox, p = (isFinite(lat) && isFinite(lng)) ? { lat, lng } : puntoEnZona(z);
+    D[k] = { dir: limpia, zona: nombreZona(z.nombre), zid: z.id, key: res.key, lat: p.lat, lng: p.lng, pin: tienePin, pinP: tienePin ? Promise.resolve() : null };
+    setEstD(k, 'ok', null, (res.ent || res.txt) + ' · ' + nombreZona(z.nombre));
+  } else if (res && res.fuera) { D[k] = null; setEstD(k, 'fuera', null, res.ent || res.txt); }
+  else { D[k] = null; setEstD(k, 'ilegible', 'No pudimos leer esa dirección. Escribila con calle y altura (ej: 70 bis 3722).'); }
+}
+['r', 'e'].forEach(k => {
+  const el = $('in-' + k);
+  el.addEventListener('focus', () => { ultimoCampo = k; $('ult-lbl').textContent = k === 'r' ? 'el retiro' : 'la entrega'; });
+  el.addEventListener('input', () => {
+    D[k] = null; limpiarLista(); setEstD(k, 'vacio');
+    clearTimeout(timD[k]); timD[k] = setTimeout(() => ubicar(k), 700);
+  });
+  el.addEventListener('blur', () => { if (!D[k] && estD[k].t === 'vacio' && el.value.trim().length >= 4) ubicar(k, true); });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ubicar(k, true); if (k === 'r') $('in-e').focus(); else el.blur(); } });
+});
+
+/* ---- Direcciones guardadas (Casa, Trabajo…) ---- */
+async function cargarGuardadas(){ try { const { data } = await _sb.from('ne_direcciones').select('id,nombre,dir,lat,lng').order('id'); guardadas = Array.isArray(data) ? data : []; } catch (e) { guardadas = []; } pintarGuardadas(); }
+function pintarGuardadas(){
+  const box = $('dir-guardadas'); box.innerHTML = '';
+  $('dir-guardadas-box').classList.toggle('hidden', !guardadas.length);
+  guardadas.forEach(g => {
+    const w = document.createElement('span'); w.className = 'inline-flex items-center bg-amber-50 border border-amber-200 rounded-full text-xs font-bold text-amber-800';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'px-3 py-1.5'; b.textContent = (/casa/i.test(g.nombre) ? '🏠 ' : /trabajo/i.test(g.nombre) ? '💼 ' : '📍 ') + g.nombre;
+    b.onclick = () => fijarDir(ultimoCampo, g.dir, Number(g.lat), Number(g.lng));
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'pr-2.5 text-amber-500'; x.textContent = '×'; x.title = 'Borrar';
+    x.onclick = async () => { if (!confirm('¿Borrar «' + g.nombre + '»?')) return; await _sb.from('ne_direcciones').delete().eq('id', g.id); cargarGuardadas(); };
+    w.appendChild(b); w.appendChild(x); box.appendChild(w);
+  });
+  ['r', 'e'].forEach(k => { if (estD[k].t === 'ok') pintarZonaDir(k); });
+}
+async function guardarDir(k){
+  const c = D[k]; if (!c) return;
+  if (guardadas.length >= 8) return mostrarToast('Ya tenés 8 direcciones guardadas: borrá alguna con la ×');
+  const sug = guardadas.some(g => /casa/i.test(g.nombre)) ? (guardadas.some(g => /trabajo/i.test(g.nombre)) ? '' : 'Trabajo') : 'Casa';
+  const nombre = (prompt('¿Con qué nombre la guardamos? (ej: Casa, Trabajo, Local)', sug) || '').trim().slice(0, 30); if (!nombre) return;
+  const { error } = await _sb.from('ne_direcciones').insert({ user_id: sesion.user.id, nombre, dir: dirFinal(k), lat: c.lat, lng: c.lng });
+  if (error) return mostrarToast('No se pudo guardar: ' + error.message);
+  mostrarToast('¡Guardada! 💚'); cargarGuardadas();
+}
+
+/* ============ FLUJO CLIENTE ============ */
+let paramsAplicados = false, comercioParam = '';
+async function irCliente(){
+  vista('cliente');
+  const pSes = asegurarSesion().then(() => true, () => false), pZon = zonas.length ? Promise.resolve() : cargarZonas();
+  const [okSes] = await Promise.all([pSes, pZon]);
+  if (!okSes) return;
+  ico();
+  tcAceptados = await aceptoTerminos('cliente'); $('tc-box').classList.toggle('hidden', tcAceptados);
+  cargarGuardadas();
+  $('c-nombre').value = $('c-nombre').value || localStorage.getItem('ne_nombre') || '';
+  $('c-wsp').value = $('c-wsp').value || localStorage.getItem('ne_wsp') || '';
+  if (!paramsAplicados) { paramsAplicados = true; aplicarParams(); }
+}
+function aplicarParams(){
+  const sp = new URLSearchParams(location.search);
+  const ret = (sp.get('retiro') || '').slice(0, 150), ent = (sp.get('entrega') || '').slice(0, 150);
+  comercioParam = (sp.get('comercio') || '').slice(0, 80);
+  if (comercioParam) { $('aviso-comercio').textContent = 'Pedido desde: ' + comercioParam; $('aviso-comercio').classList.remove('hidden'); }
+  if (ret) { $('in-r').value = ret; ubicar('r', true); }
+  if (ent) { $('in-e').value = ent; ubicar('e', true); }
+}
+
+/* ============ BUSCAR REPARTIDORES (todos los disponibles + filtros) ============ */
+const F = { metodo:'todos', momento:'todos', adel:false, veh:'todos' };
+let ultimaLista = [], busqRep = 0;
+function limpiarLista(){ ultimaLista = []; const b = $('res-box'); if (b) b.classList.add('hidden'); const l = $('lista-rep'); if (l) l.innerHTML = ''; }
+const chipCls = on => 'text-xs font-black rounded-xl py-2 px-2 ' + (on ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600');
+$('f-met').addEventListener('change', e => { F.metodo = e.target.value; pintarRepartidores(); });
+$('f-mom').addEventListener('change', e => { F.momento = e.target.value; pintarRepartidores(); });
+$('f-adel').addEventListener('change', e => { F.adel = e.target.value === 'si'; pintarRepartidores(); });
+$('f-veh').addEventListener('change', e => { F.veh = e.target.value; pintarRepartidores(); });
+$('tc-leer').addEventListener('click', () => mostrarLegal('terminos'));
+
+async function consultar(){
+  if (!zonas.length) return mostrarToast('No pudimos cargar las zonas. Recargá la página.');
+  const nombre = $('c-nombre').value.trim(), wsp = $('c-wsp').value.trim();
+  if ($('in-r').value.trim().length < 4) return mostrarToast('Escribí dónde retiramos');
+  if ($('in-e').value.trim().length < 4) return mostrarToast('Escribí dónde entregamos');
+  if (nombre.length < 2) return mostrarToast('Contanos tu nombre 🙂');
+  if (wsp.replace(/\D/g, '').length < 6) return mostrarToast('Dejanos tu WhatsApp para coordinar el envío');
+  if (!tcAceptados) {
+    if (!$('tc-ok').checked) return mostrarToast('Tenés que marcar «Estoy de acuerdo» con los términos para continuar');
+    const ac = await _sb.rpc('ne_aceptar_terminos', { p_tipo: 'cliente', p_version: TERMINOS_VERSION });
+    if (ac.error) return mostrarToast('No se pudo guardar la aceptación: ' + ac.error.message);
+    tcAceptados = true; $('tc-box').classList.add('hidden');
+  }
+  const btn = $('btn-consultar'); btn.disabled = true; $('err-sol').classList.add('hidden');
+  try {
+    // La zona sale de la calle y la altura (al instante, sin internet)
+    for (const k of ['r', 'e']) if (!D[k] && estD[k].t === 'vacio') ubicar(k, true);
+    const falta = (k, que) => { btn.disabled = false; return mostrarToast(estD[k].t === 'fuera' ? 'La dirección de ' + que + ' está fuera de zona: el repartidor no llega' : 'Revisá la dirección de ' + que + ': escribí calle y altura (ej: 70 bis 3722)'); };
+    if (!D.r) return falta('r', 'retiro');
+    if (!D.e) return falta('e', 'entrega');
+    localStorage.setItem('ne_nombre', nombre); localStorage.setItem('ne_wsp', wsp);
+    await asegurarSesion();
+    await buscarRepartidores(true);
+  } catch (e) { mostrarToast('Error: ' + (e.message || e)); }
+  btn.disabled = false;
+}
+// Se consulta a la base por cada forma de pago posible y se une el resultado: así cada repartidor trae todo lo que acepta
+async function buscarRepartidores(primera){
+  if (!D.r || !D.e) return;
+  const mi = ++busqRep;
+  $('res-box').classList.remove('hidden'); $('rep-cant').textContent = ''; $('lista-rep').innerHTML = '<div class="clean-card rounded-3xl p-5 text-center text-sm text-slate-500">Buscando repartidores…</div>';
+  if (primera) $('res-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const base = { p_zona_retiro: D.r.zid, p_zona_entrega: D.e.zid };   // el precio sale de las zonas, nunca del pin
+  const combos = [['efectivo', 'retiro', 0], ['efectivo', 'entrega', 0], ['transferencia', 'retiro', 0], ['transferencia', 'entrega', 0], ['efectivo', 'retiro', 1], ['efectivo', 'entrega', 1]];
+  const res = await Promise.all(combos.map(([m, mo, ad]) => _sb.rpc('ne_listar_repartidores_zonas', { ...base, p_metodo: m, p_momento: mo, p_adelanto: ad }).then(r => r, e => ({ error: e }))));
+  if (mi !== busqRep) return;
+  if (res.every(r => r.error)) { $('lista-rep').innerHTML = ''; mostrarToast('Error: ' + (res[0].error.message || res[0].error)); return; }
+  const mp = new Map();
+  res.forEach((r, i) => (r.data || []).forEach(x => {
+    let o = mp.get(x.repartidor_id); if (!o) { o = { ...x, combos: new Set(), adelCombos: new Set(), adelanta: false }; mp.set(x.repartidor_id, o); }
+    if (i < 4) o.combos.add(combos[i][0] + '|' + combos[i][1]); else { o.adelanta = true; o.adelCombos.add(combos[i][0] + '|' + combos[i][1]); }
+  }));
+  mp.forEach(o => { if (!o.combos.size) o.combos = o.adelCombos; });
+  ultimaLista = [...mp.values()];
+  pintarRepartidores();
+}
+const metodosDe = r => ['efectivo', 'transferencia'].filter(m => [...r.combos].some(c => c.startsWith(m + '|')));
+const momentosDe = r => ['entrega', 'retiro'].filter(mo => [...r.combos].some(c => c.endsWith('|' + mo)));
+function pasaFiltro(r){
+  if (F.veh !== 'todos' && r.vehiculo !== F.veh) return false;
+  const ms = F.metodo === 'todos' ? ['efectivo', 'transferencia'] : [F.metodo], mo = F.momento === 'todos' ? ['retiro', 'entrega'] : [F.momento];
+  if (!ms.some(m => mo.some(x => r.combos.has(m + '|' + x)))) return false;
+  if (F.adel && !r.adelanta) return false;
+  return true;
+}
+function pintarRepartidores(msg){
+  const box = $('lista-rep'); box.innerHTML = '';
+  if (msg) { $('rep-cant').textContent = ''; box.innerHTML = '<div class="clean-card rounded-3xl p-5 text-center text-sm text-slate-500">' + esc(msg) + '</div>'; return; }
+  const lista = ultimaLista.filter(pasaFiltro).sort((a, b) => Number(a.precio) - Number(b.precio));
+  $('rep-cant').textContent = lista.length ? (lista.length === 1 ? '1 repartidor disponible' : lista.length + ' repartidores disponibles') + ' · ordenados por precio' : '';
+  if (!lista.length) {
+    box.innerHTML = '<div class="clean-card rounded-3xl p-5 text-center text-sm text-slate-500">' + (ultimaLista.length ? 'Ninguno cumple con todo lo que pediste 😕 Probá sacar algún filtro.' : 'Ahora no hay repartidores libres para ese recorrido 😕 Probá en unos minutos.') + '</div>'; return;
+  }
+  lista.forEach(r => {
+    const foto = r.rostro_path ? `${SUPABASE_URL}/storage/v1/object/public/ne-rostros/${encodeURI(r.rostro_path)}` : '';
+    const ms = metodosDe(r), mos = momentosDe(r);
+    const pill = t => '<span class="inline-block text-[10px] font-black bg-brand-50 text-brand-700 border border-brand-200 rounded-full px-2 py-0.5">' + t + '</span>';
+    const pills = [ms.includes('efectivo') ? pill('💵 Efectivo') : '', ms.includes('transferencia') ? pill('🏦 Transferencia') : '',
+      pill(mos.length > 1 ? 'Cobra en retiro o entrega' : mos[0] === 'retiro' ? 'Cobra en el retiro' : 'Cobra al entregar'),
+      r.adelanta ? pill('🛒 Puede pagar tu compra') : '<span class="inline-block text-[10px] font-black bg-rose-50 text-rose-600 border border-rose-200 rounded-full px-2 py-0.5">🚫 No adelanta dinero</span>'].join(' ');
+    const d = document.createElement('div'); d.className = 'clean-card rounded-3xl p-4 space-y-2';
+    d.innerHTML = `<div class="flex items-center gap-3"><img src="${esc(foto)}" alt="" class="w-14 h-14 rounded-2xl object-cover bg-slate-100 border border-brand-200 flex-shrink-0">
+      <div class="flex-1 min-w-0"><p class="font-black text-sm text-slate-900 truncate">${esc(r.nombre)}</p>${r.comparte_ubicacion ? '<p class="text-[10px] font-black text-brand-700">📍 Seguimiento en vivo</p>' : ''}
+      <p class="text-[11px] text-slate-500">${esc(VEH[r.vehiculo] || r.vehiculo)} · ⭐ ${r.cant_calif ? Number(r.calificacion).toFixed(1) + ' (' + Number(r.cant_calif) + ')' : 'Nuevo'}</p></div>
+      <div class="text-right"><p class="font-black text-lg text-brand-600">${money(r.precio)}</p>
+      <button type="button" class="mt-1 bg-brand-600 text-white text-xs font-black px-3 py-1.5 rounded-xl active:scale-95">Pedir</button></div></div>
+      <div class="flex flex-wrap gap-1">${pills}</div>`;
+    d.querySelector('button').onclick = () => abrirConf(r);
+    box.appendChild(d);
+  });
+}
+function mostrarError(m){ const e = $('err-sol'); e.textContent = m; e.classList.remove('hidden'); e.scrollIntoView({ behavior:'smooth', block:'center' }); mostrarToast(m); }
+
+/* ---- Confirmación: solo pregunta lo que el repartidor permite elegir ---- */
+let conf = null;
+function abrirConf(r){
+  const ms = metodosDe(r);
+  const metodo = (F.metodo !== 'todos' && ms.includes(F.metodo)) ? F.metodo : ms[0];
+  conf = { r, ms, metodo, momento: null }; ajustarMomento(); pintarConf(); abrirModal('modal-conf');
+}
+const momentosConf = () => ['entrega', 'retiro'].filter(mo => conf.r.combos.has(conf.metodo + '|' + mo));
+function ajustarMomento(){ const mos = momentosConf(); conf.momento = (conf.momento && mos.includes(conf.momento)) ? conf.momento : ((F.momento !== 'todos' && mos.includes(F.momento)) ? F.momento : mos[0]); }
+function pintarConf(){
+  const r = conf.r, mos = momentosConf(), adel = (F.adel && r.adelanta) ? 1 : 0;
+  const foto = r.rostro_path ? `${SUPABASE_URL}/storage/v1/object/public/ne-rostros/${encodeURI(r.rostro_path)}` : '';
+  const grupo = (titulo, ops, sel, attr) => '<div><p class="text-[11px] font-extrabold text-slate-500 uppercase mb-1">' + titulo + '</p><div class="flex gap-1.5">' +
+    ops.map(([v, t]) => '<button type="button" ' + attr + '="' + v + '" class="flex-1 ' + chipCls(v === sel) + '">' + t + '</button>').join('') + '</div></div>';
+  let h = `<div class="flex items-center gap-3 bg-brand-50 rounded-2xl p-3"><img src="${esc(foto)}" alt="" class="w-12 h-12 rounded-xl object-cover bg-slate-100 border border-brand-200"><div class="flex-1 min-w-0"><p class="font-black text-sm text-slate-900 truncate">${esc(r.nombre)}</p><p class="text-[11px] text-slate-500">${esc(VEH[r.vehiculo] || r.vehiculo)}</p></div><p class="font-black text-xl text-brand-600">${money(r.precio)}</p></div>
+    <div class="text-[11px] text-slate-600 space-y-0.5"><p>📍 <b>Retiro:</b> ${esc(dirFinal('r'))}</p><p>🏁 <b>Entrega:</b> ${esc(dirFinal('e'))}</p></div>`;
+  const ms0 = metodosDe(r), mos0 = momentosDe(r);
+  const fila = (ic, t, mal) => '<p class="text-xs ' + (mal ? 'font-black text-rose-600' : 'text-slate-700') + '">' + ic + ' ' + t + '</p>';
+  h += '<div class="bg-slate-50 rounded-2xl p-3 space-y-1">' +
+    fila('⭐', r.cant_calif ? 'Calificación ' + Number(r.calificacion).toFixed(1) + ' (' + Number(r.cant_calif) + ' opiniones)' : 'Repartidor nuevo, todavía sin opiniones') +
+    fila('💵', 'Acepta: ' + ms0.map(m => m === 'efectivo' ? 'efectivo' : 'transferencia').join(' y ')) +
+    fila('📦', mos0.length > 1 ? 'Cobra en el retiro o al entregar' : mos0[0] === 'retiro' ? 'Cobra en el retiro' : 'Cobra al entregar') +
+    (r.adelanta ? fila('🛒', 'Puede pagar tu compra en el comercio') : fila('🚫', 'No adelanta dinero: si tu compra se paga en el comercio, no te sirve', true)) +
+    (r.comparte_ubicacion ? fila('📍', 'Seguimiento en vivo') : '') + '</div>';
+  if (conf.ms.length > 1) h += grupo('¿Cómo le pagás el envío?', conf.ms.map(m => [m, m === 'efectivo' ? '💵 Efectivo' : '🏦 Transferencia']), conf.metodo, 'data-m');
+  if (mos.length > 1) h += grupo('¿Cuándo le pagás?', mos.map(m => [m, m === 'retiro' ? 'En el retiro' : 'Al recibir']), conf.momento, 'data-mo');
+  h += '<div class="bg-amber-50 rounded-2xl p-3 space-y-1">' + resumenPago({ precio: r.precio, pago_envio_metodo: conf.metodo, pago_envio_momento: conf.momento, adelanto_monto: adel }, true) + '</div>';
+  $('conf-cont').innerHTML = h;
+  document.querySelectorAll('#conf-cont [data-m]').forEach(b => b.onclick = () => { conf.metodo = b.dataset.m; ajustarMomento(); pintarConf(); });
+  document.querySelectorAll('#conf-cont [data-mo]').forEach(b => b.onclick = () => { conf.momento = b.dataset.mo; pintarConf(); });
+}
+$('conf-ok').addEventListener('click', async () => {
+  if (!conf) return; const btn = $('conf-ok'), txt = btn.textContent; btn.disabled = true; btn.textContent = 'Pidiendo…'; $('err-sol').classList.add('hidden');
+  const r = conf.r; let id = null;
+  try {
+    if (!D.r || !D.e) throw new Error('Revisá las direcciones y volvé a buscar repartidores');
+    const { data, error } = await _sb.rpc('ne_crear_pedido_zonas', {
+      p_rep: r.repartidor_id, p_nombre: $('c-nombre').value.trim(), p_whatsapp: $('c-wsp').value.trim(), p_comercio: comercioParam,
+      r_dir: dirFinal('r'), r_lat: D.r.lat, r_lng: D.r.lng, e_dir: dirFinal('e'), e_lat: D.e.lat, e_lng: D.e.lng,
+      p_zona_retiro: D.r.zid, p_zona_entrega: D.e.zid,
+      p_retiro_detalle: ($('det-r').value.trim().slice(0, 150) || null), p_entrega_detalle: ($('det-e').value.trim().slice(0, 150) || null),
+      p_metodo: conf.metodo, p_momento: conf.momento, p_adelanto: (F.adel && r.adelanta) ? 1 : 0 });
+    if (error) throw error; id = data;
+  } catch (e) {
+    let m = (e && e.message) || 'No se pudo solicitar el envío';
+    if (/3 pedidos/.test(m)) m += '. Cancelá los viejos desde el ícono del reloj (Mis pedidos).';
+    cerrarModal('modal-conf'); mostrarError(m); btn.disabled = false; btn.textContent = txt;
+    if (/ya no está disponible/.test(m)) buscarRepartidores();
+    return;
+  }
+  btn.disabled = false; btn.textContent = txt; cerrarModal('modal-conf');
+  try { limpiarLista(); await abrirChat(id); }
+  catch (e) { mostrarError('Tu pedido se creó, pero no pudimos abrir el chat. Mirá el ícono del reloj (Mis pedidos). Detalle: ' + ((e && e.message) || e)); }
+});
+
+/* ============ CHAT DEL PEDIDO ============ */
+let chatId = null, chatCanal = null, chatPoll = null, chatPedido = null, ultimoMsg = 0, chatRep = null, mapaChat = null, capaChat = null;
+const PASOS = [['aceptado','Aceptado'],['en_camino_retiro','En camino'],['retirado','Retirado'],['entregado','Entregado']];
+const RAP_CLI = ['Gracias 🙌','Ya te estoy esperando','Tocá el timbre, por favor','¿Cuánto falta?'];
+const RAP_REP = ['Ya llegué 🙌','Estoy en la puerta','¿Me abrís, por favor?','Gracias'];
+function pasosHTML(idx){
+  const n = PASOS.length;
+  return '<div class="relative px-1 pt-7 pb-1"><div class="absolute left-7 right-7 top-[38px] h-1 bg-slate-200 rounded"></div>' +
+    '<div class="absolute left-7 top-[38px] h-1 bg-brand-500 rounded" style="width:calc((100% - 3.5rem) * ' + idx + ' / ' + (n - 1) + ')"></div>' +
+    '<div class="relative flex justify-between">' + PASOS.map((p, i) => '<div class="flex flex-col items-center w-14">' +
+      (i === idx ? '<span class="text-xl -mt-7 neco-moto">🏍️</span>' : '<span class="h-0"></span>') +
+      '<span class="w-4 h-4 rounded-full border-2 border-white shadow ' + (i <= idx ? 'bg-brand-500' : 'bg-slate-300') + '"></span>' +
+      '<span class="text-[10px] font-bold mt-1 ' + (i <= idx ? 'text-brand-700' : 'text-slate-400') + '">' + p[1] + '</span></div>').join('') + '</div></div>';
+}
+function pintarRep(){
+  const e = $('ch-rep');
+  if (!chatRep) { e.classList.add('hidden'); return; }
+  e.classList.remove('hidden');
+  const foto = chatRep.rostro_path ? SUPABASE_URL + '/storage/v1/object/public/ne-rostros/' + encodeURI(chatRep.rostro_path) : '';
+  e.innerHTML = '<img src="' + esc(foto) + '" alt="" class="w-11 h-11 rounded-xl object-cover bg-slate-100 border border-brand-200"><div class="text-xs"><p class="font-black text-slate-900">Tu repartidor: ' + esc(chatRep.nombre) + '</p><p class="text-slate-500">' + esc(VEH[chatRep.vehiculo] || chatRep.vehiculo || '') + (Number(chatRep.cant) ? ' · ⭐ ' + Number(chatRep.calificacion).toFixed(1) : ' · Nuevo') + (chatRep.comparte ? ' · 📍 en vivo' : '') + '</p></div>';
+}
+// Dónde está mi repartidor (solo si él activó el seguimiento en vivo y el pedido está en curso)
+async function actualizarUbicacion(data){
+  const box = $('ch-mapa-box'), mp = $('ch-mapa');
+  if (!['aceptado','en_camino_retiro','retirado'].includes(data.estado)) { box.classList.add('hidden'); return; }
+  let u = null; try { const r = await _sb.rpc('ne_ubicacion_repartidor', { p_pedido: data.id }); u = r.data; } catch (e) {}
+  if (chatId !== data.id) return;
+  if (!u || u.lat == null) {
+    if (chatRep && chatRep.comparte) { box.classList.remove('hidden'); mp.classList.add('hidden'); $('ch-mapa-txt').textContent = '📍 Tu repartidor tiene el seguimiento activado. Esperando su ubicación… (necesita tener la app abierta en pantalla, con el pedido aceptado)'; }
+    else box.classList.add('hidden');
+    return;
+  }
+  const seg = Math.max(0, Math.round((Date.now() - new Date(u.actualizado).getTime()) / 1000));
+  box.classList.remove('hidden'); mp.classList.remove('hidden');
+  if (!mapaChat) { mapaChat = L.map('ch-mapa', { zoomControl: false }); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapaChat); capaChat = L.layerGroup().addTo(mapaChat); }
+  capaChat.clearLayers();
+  L.marker([u.lat, u.lng], { icon: mkIcon('#0b6e5a', '🛵') }).addTo(capaChat);
+  setTimeout(() => { try { mapaChat.invalidateSize(); mapaChat.setView([u.lat, u.lng], 16); } catch (e) {} }, 60);
+  $('ch-mapa-txt').textContent = seg > 180
+    ? '📍 Última ubicación hace ' + Math.round(seg / 60) + ' min (puede tener la app en segundo plano)'
+    : '📍 Ubicación de tu repartidor · hace ' + (seg < 60 ? seg + ' s' : Math.round(seg / 60) + ' min');
+}
+function celebrar(){
+  const box = document.createElement('div'); box.className = 'fixed inset-0 pointer-events-none z-[80] overflow-hidden';
+  const em = ['🎉','🏍️','✨','💚','🎊'];
+  for (let i = 0; i < 22; i++) { const x = document.createElement('span'); x.textContent = em[i % em.length]; x.className = 'neco-conf'; x.style.left = (Math.random() * 100) + '%'; x.style.animationDelay = (Math.random() * 0.8) + 's'; x.style.fontSize = (18 + Math.random() * 16) + 'px'; box.appendChild(x); }
+  document.body.appendChild(box); setTimeout(() => { try { box.remove(); } catch (e) {} }, 3600);
+}
+async function abrirChat(id){
+  chatId = id; ultimoMsg = 0; chatRep = null; chatPedido = null; $('ch-ayuda').classList.add('hidden'); $('ch-rep').classList.add('hidden'); $('ch-mapa-box').classList.add('hidden'); $('ch-msgs').innerHTML = ''; abrirModal('modal-chat'); pintarPushChat();
+  await refrescarPedido(); await cargarMensajes();
+  if (chatCanal) _sb.removeChannel(chatCanal);
+  chatCanal = _sb.channel('ped-' + id)
+    .on('postgres_changes', { event:'INSERT', schema:'public', table:'ne_mensajes', filter:'pedido_id=eq.' + id }, () => cargarMensajes())
+    .on('postgres_changes', { event:'UPDATE', schema:'public', table:'ne_pedidos', filter:'id=eq.' + id }, () => refrescarPedido())
+    .subscribe();
+  clearInterval(chatPoll);
+  chatPoll = setInterval(async () => { await _sb.rpc('ne_vencer'); await refrescarPedido(); await cargarMensajes(); }, 6000); // respaldo
+}
+/* ---- Cartel de avisos dentro del chat: si no están activados, no te enterás cuando te escriben con la app cerrada ---- */
+async function pintarPushChat(){
+  const box = $('ch-push'); if (!box || !window.NecoPush) return;
+  const est = await window.NecoPush.estado();
+  if (est === 'ok' || est === 'no-soportado') { box.innerHTML = ''; return; }
+  const ayuda = window.NecoPush.ayuda[est];
+  box.innerHTML = '<div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3 space-y-1.5">' +
+    '<p class="text-sm font-black text-amber-800">🔔 Activá los avisos</p>' +
+    '<p class="text-xs font-bold text-amber-800">Así te enteramos cuando te escriben en el chat, aunque tengas la app cerrada.</p>' +
+    (ayuda ? '<p class="text-[11px] text-amber-800 bg-white/60 rounded-xl p-2">' + esc(ayuda) + '</p>' : '') +
+    '<button id="ch-push-btn" type="button" class="w-full bg-amber-500 text-white font-black text-sm rounded-xl py-3 active:scale-95">' + (est === 'pedir' ? 'ACTIVAR AVISOS' : 'Revisar') + '</button></div>';
+  $('ch-push-btn').onclick = async () => { if (est === 'pedir') { const r = await window.NecoPush.activar(); if (!r.ok) mostrarToast(r.msg); } pintarPushChat(); };
+}
+/* ---- Cartel dentro de la app cuando llega un mensaje nuevo y no estás mirando ese chat ---- */
+let msgCanal = null, msgUid = null, avisoT = null;
+function sonidoAviso(){
+  try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.value = 0.08; o.start(); setTimeout(() => { try { o.stop(); c.close(); } catch (e) {} }, 180); } catch (e) {}
+}
+function avisoMensaje(m){
+  let b = $('aviso-msg');
+  if (!b) { b = document.createElement('div'); b.id = 'aviso-msg'; b.className = 'fixed top-3 left-3 right-3 z-[120] max-w-md mx-auto'; document.body.appendChild(b); }
+  b.innerHTML = '<button type="button" class="w-full text-left bg-brand-700 text-white rounded-2xl p-3 shadow-2xl border-2 border-brand-300 active:scale-95"><p class="text-xs font-black">💬 Mensaje nuevo en tu pedido</p><p class="text-sm font-bold mt-0.5 break-words">' + esc(String(m.texto || '').slice(0, 90)) + '</p><p class="text-[11px] mt-1 underline">Tocá para abrir el chat</p></button>';
+  b.firstElementChild.onclick = () => { b.innerHTML = ''; abrirChat(m.pedido_id); };
+  try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+  sonidoAviso();
+  clearTimeout(avisoT); avisoT = setTimeout(() => { b.innerHTML = ''; }, 15000);
+}
+function vigilarMensajes(uid){
+  if (msgUid === uid) return;
+  if (msgCanal) { _sb.removeChannel(msgCanal); msgCanal = null; }
+  msgUid = uid; if (!uid) return;
+  msgCanal = _sb.channel('avisos-msg-' + uid)
+    .on('postgres_changes', { event:'INSERT', schema:'public', table:'ne_mensajes' }, p => {
+      const m = p.new || {};
+      if (m.autor_id === uid || m.tipo !== 'texto') return;
+      if (chatId === m.pedido_id && !$('modal-chat').classList.contains('hidden')) return;   // ya lo estás viendo
+      avisoMensaje(m);
+    }).subscribe();
+}
+_sb.auth.getSession().then(({ data }) => vigilarMensajes(data.session ? data.session.user.id : null));
+_sb.auth.onAuthStateChange((ev, s) => vigilarMensajes(s ? s.user.id : null));
+function cerrarChat(){ cerrarModal('modal-chat'); clearInterval(chatPoll); if (chatCanal) { _sb.removeChannel(chatCanal); chatCanal = null; } chatId = null; }
+async function refrescarPedido(){
+  if (!chatId) return;
+  const { data } = await _sb.from('ne_pedidos').select('*').eq('id', chatId).single();
+  if (!data) return; const antes = (chatPedido && chatPedido.id === data.id) ? chatPedido.estado : null; chatPedido = data;
+  $('ch-estado').textContent = ((sesion && data.cliente_id === sesion.user.id ? ESTADOS_CLI : ESTADOS)[data.estado]) || data.estado;
+  $('ch-info').innerHTML = `<p>📍 Retiro: ${esc(fixDir(data.retiro_dir))}</p>${detHtml(data.retiro_detalle)}<p>🏁 Entrega: ${esc(fixDir(data.entrega_dir))}</p>${detHtml(data.entrega_detalle)}${resumenPago(data, sesion && data.cliente_id === sesion.user.id)}${sesion && data.cliente_id === sesion.user.id ? (data.estado === 'solicitado' ? '<p>ℹ️ Podés cancelar hasta que el repartidor acepte.</p>' : ABIERTOS.includes(data.estado) ? '<p>ℹ️ Pedido aceptado: ya no se puede cancelar.</p>' : '') : ''}`;
+  const ac = $('ch-acciones'); ac.innerHTML = '';
+  const esCli = sesion && data.cliente_id === sesion.user.id;
+  const idxPaso = PASOS.findIndex(x => x[0] === data.estado);
+  $('ch-pasos').classList.toggle('hidden', idxPaso < 0);
+  if (idxPaso >= 0) $('ch-pasos').innerHTML = pasosHTML(idxPaso);
+  if (esCli && chatRep === null) { chatRep = false; _sb.rpc('ne_info_repartidor', { p_pedido: data.id }).then(r => { chatRep = r.data || false; pintarRep(); actualizarUbicacion(data); }); } else { pintarRep(); if (esCli) actualizarUbicacion(data); }
+  const rap = $('ch-rapidas'); rap.innerHTML = '';
+  if (ABIERTOS.includes(data.estado)) (esCli ? RAP_CLI : RAP_REP).forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.className = 'flex-shrink-0 text-xs font-bold bg-white border border-slate-200 rounded-full px-3 py-1.5 active:scale-95'; b.textContent = t; b.onclick = () => enviarMsg(t); rap.appendChild(b); });
+  if (esCli && antes && antes !== 'entregado' && data.estado === 'entregado') celebrar();
+  if (esCli && data.pago_envio_metodo === 'transferencia' && ['aceptado','en_camino_retiro','retirado'].includes(data.estado)) {
+    _sb.rpc('ne_datos_pago', { p_pedido: data.id }).then(r => { if (r.data && r.data.alias) $('ch-info').insertAdjacentHTML('beforeend', '<p class="text-xs">🏦 Alias para transferir: <b>' + esc(r.data.alias) + '</b></p>'); });
+  }
+  if (esCli && CANCELABLES.includes(data.estado)) {
+    const b = document.createElement('button'); b.type = 'button';
+    b.className = 'w-full bg-rose-50 border border-rose-200 text-rose-600 text-xs font-black rounded-xl py-2.5 active:scale-95'; b.textContent = 'Cancelar pedido';
+    b.onclick = async () => { if (!confirm('¿Cancelar el pedido?')) return; const { error } = await _sb.rpc('ne_cancelar', { p_pedido: chatId }); if (error) mostrarToast(error.message); else refrescarPedido(); };
+    ac.appendChild(b);
+  }
+  const ay = $('ch-ayuda');
+  if (esCli && ABIERTOS.includes(data.estado)) {
+    const msg = 'Necesito ayuda con mi envío #' + String(data.id).slice(0, 8) + '\n📍 ' + fixDir(data.retiro_dir) + ' → 🏁 ' + fixDir(data.entrega_dir);
+    ay.href = 'https://wa.me/' + TEL_AYUDA + '?text=' + encodeURIComponent(msg); ay.classList.remove('hidden');
+  } else ay.classList.add('hidden');
+  if (esCli && data.estado === 'entregado' && !data.calificacion) {
+    const w = document.createElement('div'); w.className = 'text-center';
+    w.innerHTML = '<p class="text-sm font-black text-slate-800">¡Gracias por usar NecoEnvíos! 💚</p><p class="text-xs font-bold text-slate-600 mb-1">¿Cómo estuvo tu envío?</p>';
+    for (let i=1;i<=5;i++){ const s = document.createElement('button'); s.type='button'; s.className='text-4xl px-1 active:scale-125'; s.textContent=['😞','😕','😐','🙂','😍'][i-1]; s.title=['Muy mal','Mal','Regular','Bien','¡Excelente!'][i-1];
+      s.onclick = async () => { const { error } = await _sb.rpc('ne_calificar', { p_pedido: chatId, p_estrellas: i }); if (error) mostrarToast(error.message); else { mostrarToast('¡Gracias por tu opinión! 💚'); refrescarPedido(); } };
+      w.appendChild(s); }
+    ac.appendChild(w);
+  }
+  if (data.calificacion) ac.innerHTML = `<p class="text-center text-xs text-slate-500">Calificación: ${['😞','😕','😐','🙂','😍'][data.calificacion - 1] || '⭐'}</p>`;
+  if (!esCli && typeof navFila === 'function' && ['aceptado','en_camino_retiro','retirado'].includes(data.estado)) ac.insertAdjacentHTML('afterbegin', navFila(data));
+  $('ch-form').classList.toggle('hidden', !ABIERTOS.includes(data.estado));
+}
+async function cargarMensajes(){
+  if (!chatId) return;
+  const { data } = await _sb.from('ne_mensajes').select('id,autor_id,tipo,texto,creado').eq('pedido_id', chatId).order('id');
+  if (!data) return;
+  const nuevo = data.length ? data[data.length-1].id : 0;
+  if (nuevo === ultimoMsg) return; ultimoMsg = nuevo;
+  const box = $('ch-msgs'); box.innerHTML = '';
+  const yo = sesion && sesion.user.id;
+  data.forEach(m => {
+    const d = document.createElement('div');
+    if (m.tipo === 'sistema') { d.className = 'text-center text-[11px] font-bold text-brand-700 bg-brand-50 rounded-xl px-3 py-1.5'; }
+    else d.className = 'max-w-[80%] text-sm rounded-2xl px-3 py-2 break-words ' + (m.autor_id === yo ? 'ml-auto bg-brand-600 text-white' : 'bg-white border border-slate-200 text-slate-800');
+    d.textContent = m.texto; // textContent = sin riesgo de XSS
+    box.appendChild(d);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+async function enviarMsg(rapido){
+  const t = (typeof rapido === 'string' ? rapido : $('ch-input').value).trim(); if (!t || !chatId) return;
+  if (typeof rapido !== 'string') $('ch-input').value = '';
+  const { error } = await _sb.from('ne_mensajes').insert({ pedido_id: chatId, autor_id: sesion.user.id, tipo:'texto', texto: t.slice(0,1000) });
+  if (error) mostrarToast('No se envió: ' + error.message); else cargarMensajes();
+}
+$('ch-input').addEventListener('keydown', e => { if (e.key === 'Enter') enviarMsg(); });
+
+/* ============ MIS PEDIDOS ============ */
+async function repetirPedido(p){
+  cerrarModal('modal-pedidos'); await irCliente();
+  comercioParam = p.comercio || '';
+  [['r', p.retiro_dir, p.retiro_lat, p.retiro_lng], ['e', p.entrega_dir, p.entrega_lat, p.entrega_lng]].forEach(([k, dir, la, lo]) => {
+    fijarDir(k, String(dir || ''), Number(la), Number(lo));
+  });
+  $('det-r').value = p.retiro_detalle || ''; $('det-e').value = p.entrega_detalle || '';
+  limpiarLista();
+  mostrarToast('Listo, cargamos tu pedido anterior 💚 Ahora tocá «Ver repartidores disponibles».');
+}
+async function abrirMisPedidos(){
+  abrirModal('modal-pedidos'); const box = $('lista-pedidos'); box.innerHTML = '<p class="text-xs text-slate-400">Cargando...</p>';
+  try { await asegurarSesion(); } catch(e){ return; }
+  const { data, error } = await _sb.from('ne_pedidos').select('id,estado,precio,retiro_dir,entrega_dir,creado,retiro_lat,retiro_lng,entrega_lat,entrega_lng,pago_envio_metodo,pago_envio_momento,adelanto_monto,comercio,retiro_detalle,entrega_detalle').eq('cliente_id', sesion.user.id).order('creado', { ascending:false }).limit(30);
+  if (error) { box.textContent = 'Error al cargar'; return; }
+  if (!data.length) { box.innerHTML = '<p class="text-sm text-slate-500 text-center py-4">Todavía no hiciste pedidos. ¡Pedí el primero! 🏍️</p>'; return; }
+  box.innerHTML = '';
+  data.forEach(p => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'clean-card w-full rounded-2xl p-3 text-left';
+    b.innerHTML = `<div class="flex justify-between text-xs"><b class="text-brand-700">${esc(ESTADOS_CLI[p.estado]||p.estado)}</b><b>${money(p.precio)}</b></div>
+      <p class="text-[11px] text-slate-500 truncate">${esc(fixDir(p.retiro_dir))} → ${esc(fixDir(p.entrega_dir))}</p>
+      <p class="text-[10px] text-slate-400">${new Date(p.creado).toLocaleString('es-AR')}</p>`;
+    b.onclick = () => { cerrarModal('modal-pedidos'); abrirChat(p.id); };
+    const w = document.createElement('div'); w.appendChild(b);
+    if (!ABIERTOS.includes(p.estado)) { const r = document.createElement('button'); r.type = 'button'; r.className = 'mt-1 w-full text-xs font-black text-brand-700 bg-brand-50 border border-brand-200 rounded-xl py-2 active:scale-95'; r.textContent = '🔁 Repetir este pedido'; r.onclick = () => repetirPedido(p); w.appendChild(r); }
+    box.appendChild(w);
+  });
+}
+
+/* ============ LEGAL ============ */
+const TERMINOS_VERSION = '2026-10-v1';   // si cambiás los términos, cambiá este número y se vuelve a pedir la aceptación
+let tcAceptados = false;
+async function aceptoTerminos(tipo){ try { const { data } = await _sb.rpc('ne_acepto_terminos', { p_tipo: tipo, p_version: TERMINOS_VERSION }); return data === true; } catch (e) { return false; } }
+const LEGAL = {
+  terminos: ['Términos y condiciones', [
+    'NecoEnvíos conecta personas que necesitan un envío con repartidores independientes de Necochea y Quequén. No somos el transportista ni empleador de los repartidores.',
+    'Responsabilidad: cada repartidor es responsable de su conducción, de su vehículo y de los daños que cause. NecoEnvíos actúa como intermediario tecnológico y, en la medida en que la ley lo permita, no responde por las acciones de los repartidores ni por daños, pérdidas o demoras durante el transporte. Esto no excluye la responsabilidad que la ley no permite excluir. Si tenés un problema con un envío, avisá al administrador.',
+    'El precio del envío lo fija cada repartidor y se muestra antes de solicitar. Se abona directamente al repartidor (efectivo o transferencia).',
+    'Podés cancelar un pedido mientras el repartidor no lo haya aceptado. Una vez aceptado, ya no se puede cancelar. Los repartidores pueden aceptar o rechazar solicitudes.',
+    'Está prohibido enviar artículos ilegales, peligrosos o prohibidos por la ley argentina. Los usuarios se comprometen a un trato respetuoso en el chat.',
+    'Repartidores: la comisión se abona por cada pedido entregado. Acordar o hacer envíos por fuera de la aplicación para evitar la comisión puede causar la baja de la cuenta. El chat oculta teléfonos y mails.',
+    'Podemos pausar o dar de baja cuentas que incumplan estas reglas. Estos términos se rigen por las leyes de la República Argentina.']],
+  terminos_rep: ['Términos y condiciones para repartidores', [
+    'Qué es NecoEnvíos. NecoEnvíos es una plataforma tecnológica que pone en contacto a clientes que necesitan un envío con repartidores independientes de Necochea y Quequén. NecoEnvíos no presta el servicio de transporte, no es empleador de los repartidores y no es parte del contrato de transporte que se acuerda entre cliente y repartidor.',
+    'Independencia. Como repartidor decidís libremente si te conectás, cuándo, en qué zonas trabajás, qué pedidos aceptás o rechazás y qué precio cobrás. No hay exclusividad: podés trabajar en otras plataformas o por tu cuenta. No hay horarios ni cantidad mínima de pedidos. Usás tus propios medios: vehículo, celular, combustible y vestimenta.',
+    'Datos y documentación. Declarás que el nombre, el número de documento y las fotos que presentás son verdaderos y propios. Te comprometés a conducir solo con licencia de conducir vigente y con el seguro obligatorio del vehículo vigente, y a presentar esa documentación si NecoEnvíos te la solicita. Cargar datos falsos es causal de baja.',
+    'Tu responsabilidad. Sos el único responsable de tu conducción, del cumplimiento de las normas de tránsito, del estado de tu vehículo, de los daños que causes a terceros, a las cosas que transportás o a vos mismo, y de los accidentes que sufras. NecoEnvíos no contrata ni paga seguros de accidentes en tu favor; te recomendamos contar con un seguro de accidentes personales y con el seguro de responsabilidad civil de tu vehículo.',
+    'Obligaciones impositivas y previsionales. Sos responsable de tu situación impositiva y previsional (por ejemplo, tu inscripción como monotributista u otra categoría que corresponda) y del pago de tus aportes e impuestos.',
+    'Precios, cobros y comisión. Fijás tu propio precio por cada recorrido. El cliente te paga el envío directamente a vos, en efectivo o por transferencia, según lo que configures. Por cada pedido entregado abonás a NecoEnvíos la comisión porcentual vigente, que se calcula solo sobre el precio del envío y se liquida semanalmente. Si ofrecés adelantar el pago de compras en comercios, lo hacés por tu cuenta y riesgo: NecoEnvíos no garantiza que el cliente te devuelva ese dinero.',
+    'Cumplimiento de los pedidos. Al aceptar un pedido te comprometés a cumplirlo con diligencia, respetando el precio y las condiciones acordadas en la aplicación. No podés transportar objetos ilegales, peligrosos o prohibidos por la ley. Está prohibido acordar o realizar envíos por fuera de la aplicación para evitar la comisión, y compartir datos de contacto por el chat. Debés tratar con respeto a clientes y comercios.',
+    'Datos personales. Tus datos se tratan conforme a la Ley 25.326 de Protección de Datos Personales. La foto del DNI solo la ve el administrador. Podés eliminar tu perfil cuando quieras desde la aplicación.',
+    'Suspensión y baja. NecoEnvíos puede rechazar tu registro, pausar o dar de baja tu cuenta si incumplís estos términos, presentás datos falsos, recibís reclamos reiterados o hacés maniobras para evitar la comisión.',
+    'Responsabilidad de NecoEnvíos. NecoEnvíos actúa como intermediario tecnológico. En la medida en que la ley lo permita, no responde por las acciones u omisiones de los repartidores, ni por los daños que ocurran durante el transporte, ni por accidentes. Esto no excluye la responsabilidad que la ley no permite excluir.',
+    'Ley aplicable y jurisdicción. Estos términos se rigen por las leyes de la República Argentina. Para cualquier controversia, y sin perjuicio de las normas de orden público, las partes se someten a los tribunales ordinarios del Departamento Judicial de Necochea, Provincia de Buenos Aires.',
+    'Aceptación. Al marcar «Estoy de acuerdo» declarás haber leído y aceptado estos términos. Se guarda la fecha, la hora y la versión que aceptaste, y se te volverá a pedir si los términos cambian.']],
+  privacidad: ['Política de privacidad', [
+    'Responsable: NecoEnvíos (Necochea, Buenos Aires). Tratamos tus datos conforme a la Ley 25.326 de Protección de Datos Personales de Argentina.',
+    'Clientes: guardamos tu nombre, tu WhatsApp, las direcciones de tus pedidos y los mensajes del chat. Tu teléfono no se muestra al repartidor.',
+    'Repartidores: guardamos nombre completo, número de documento, foto del DNI y foto de rostro para verificar identidad. La foto del DNI se guarda en un espacio privado y solo la ve el administrador. La foto de rostro se muestra a los clientes.',
+    'Usamos Supabase (base de datos y archivos) y servicios de mapas de OpenStreetMap. No vendemos tus datos.',
+    'Los repartidores pueden eliminar su perfil desde la app: se borran su DNI, sus fotos y sus datos personales, y se conserva el registro de pedidos y comisiones sin datos personales. Si un repartidor activa el seguimiento en vivo (es opcional), su ubicación se muestra únicamente al cliente de ese pedido mientras lo lleva, se guarda solo la última posición y se borra al terminar. Podés pedir acceso, rectificación o eliminación de tus datos escribiendo al administrador. La Agencia de Acceso a la Información Pública es el órgano de control de la Ley 25.326.']]
+};
+function mostrarLegal(t){
+  $('legal-titulo').textContent = LEGAL[t][0]; const box = $('legal-texto'); box.innerHTML = '';
+  LEGAL[t][1].forEach(x => { const p = document.createElement('p'); p.textContent = x; box.appendChild(p); });
+  abrirModal('modal-legal');
+}
+
+/* ============ REPARTIDOR (placeholder hasta la Parte 2B) ============ */
+function irRepartidor(){ mostrarToast('El registro de repartidores se activa con la Parte 2B'); }
+
+/* ============ ARRANQUE ============ */
+function irPorUrl(u){
+  const sp = new URL(u, location.origin).searchParams, id = sp.get('chat');
+  if (id && /^[0-9a-f-]{36}$/i.test(id)) abrirChat(id);
+  else if (sp.get('rep') === '1' && typeof irRepartidor === 'function') irRepartidor();
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.url) irPorUrl(e.data.url); });
+(async () => {
+  ico(); saludar();
+  try { await asegurarSesion(); } catch(e){}
+  const sp = new URLSearchParams(location.search);
+  if (sp.has('chat') || sp.has('rep')) { irPorUrl('/' + location.search); history.replaceState(null, '', location.pathname); }
+  else if (sp.has('retiro') || sp.has('entrega')) irCliente();
+})();
+</script>
+<script src="repartidor.js"></script>
+<script src="admin.js"></script>
+<script src="push.js"></script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+</body>
+</html>
